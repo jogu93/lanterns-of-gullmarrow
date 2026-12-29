@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lanterns of Gullmarrow</title>
+<meta name="description" content="An original pirate adventure game. Sail a lamp-smuggling ship through a living fog and relight five lighthouses. Plays offline.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#4a2158">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gullmarrow">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="game.css">
+</head>
+<body class="title">
+<canvas id="sea" aria-label="The Marrow Sea"></canvas>
+<div id="stick" hidden><i></i></div>
+
+<div id="hud">
+  <div id="stats">
+    <div class="bar" id="hullbar"><b></b><span></span></div>
+    <div class="bar oil" id="oilbar"><b></b><span></span></div>
+    <p id="purse"></p>
+  </div>
+  <nav><button id="bchart">Chart</button><button id="blog">Log</button><button id="bmenu">Menu</button></nav>
+  <button id="border" hidden>Orders</button>
+  <button id="goal"><svg viewBox="-12 -12 24 24" width="26" height="26" aria-hidden="true"><path d="M0-10 7 8 0 4-7 8z" fill="currentColor"/></svg><span></span></button>
+  <div id="target" hidden><span></span><div class="bar"><b></b></div></div>
+  <div id="toast" role="status"></div>
+  <button id="act" hidden></button>
+  <div id="pads">
+    <button id="blamp"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 10h10l2 14H9zM13 6h6v4h-6zM8 24h16v3H8z" fill="currentColor"/></svg><span>Lamp</span></button>
+    <button id="bsurge"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22c6 0 7-12 14-12 5 0 7 4 6 8-2-3-6-2-6 1 0 4 6 5 12 3v4H3z" fill="currentColor"/></svg><span>Surge</span></button>
+    <button id="bfire"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="13" cy="19" r="9" fill="currentColor"/><path d="M19 11l4-5 4 2" fill="none" stroke="currentColor" stroke-width="3"/></svg><span>Fire</span></button>
+  </div>
+</div>
+
+<main id="titlecard">
+  <h1>Lanterns of Gullmarrow</h1>
+  <p>The Candle Office has snuffed the great lights and sells the dark back by the hour. You have a small ship, a long debt and a box of matches.</p>
+  <div><button id="bcont" class="main" hidden>Continue voyage</button><button id="bnew" class="main">Set sail</button><button id="bcode">Load a save code</button></div>
+  <p id="ready" hidden></p>
+  <p id="nosave" hidden>This app won’t keep saves by itself. Copy a save code from the Menu before you close it.</p>
+</main>
+<div id="sheet" hidden></div>
+<div id="modal" hidden></div>
+<script src="three.min.js"></script>
+<script src="world.js"></script>
+<script src="realm.js"></script>
+<script src="scene.js"></script>
+<script src="audio.js"></script>
+<script src="ui.js"></script>
+<script src="bases.js"></script>
+<script src="shore.js"></script>
+<script src="game.js"></script>
+<script src="offline.js"></script>
+</body>
+</html>

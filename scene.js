@@ -19,6 +19,9 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i)
 float murkN(vec2 w){return vn(w*.045+vec2(uT*.12,uT*.05))*.65+vn(w*.12-vec2(uT*.1,-uT*.13))*.35;}
 float lightAt(vec2 w,float n){float m=0.;for(int i=0;i<${NL};i++){float r=uL[i].z;if(r>1.){float d=distance(w,uL[i].xy)+(n-.5)*min(30.,r*.42);m=max(m,1.-smoothstep(r*.8,r,d));}}return m;}
 const vec3 SKY=vec3(.29,.129,.345);
+vec4 wat(vec2 w){vec4 a=vec4(smoothstep(570.,680.,-w.y),smoothstep(570.,680.,w.y),smoothstep(570.,680.,-w.x),smoothstep(570.,680.,w.x));a.zw*=1.-max(a.x,a.y);return a;}
+vec3 dayTint(vec3 c,vec4 a){c=mix(c,vec3(dot(c,vec3(.34)))*vec3(.86,1.02,1.16),a.x*.6);c=mix(c,c*vec3(.9,.86,.62)+vec3(.09,.02,.0),a.y);c=mix(c,c*vec3(.8,.76,1.12)+vec3(.03,.0,.05),a.z);return mix(c,c*vec3(1.05,.92,.8)+vec3(.24,.07,-.02),a.w);}
+vec3 murkTint(vec3 m,vec4 a){m+=vec3(-.02,.03,.03)*a.x;m+=vec3(-.05,.045,-.09)*a.y;m*=mix(vec3(1.),vec3(.62,.75,1.25),a.z);return m+vec3(.11,.005,-.09)*a.w;}
 vec3 distant(vec3 c,vec2 w){return mix(c,SKY,smoothstep(uFade.x,uFade.y,distance(w,uF)));}
 `;
 
@@ -38,7 +41,7 @@ const solid = new T3.ShaderMaterial({
   void main(){ vec3 n=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(n,cameraPosition-vW)<0.)n=-n;
   float d=dot(n,normalize(vec3(-.55,.72,.42))); float s=.62+.38*smoothstep(-.25,.75,d); 
   vec3 c=vC*mix(vec3(.72,.62,.95),vec3(1.06,1.02,.96),smoothstep(.62,.98,s))*(.55+.5*s);
-  float l=lightAt(vW.xz,murkN(vW.xz)); vec3 m=vec3(.23,.10,.29)*(.55+.75*s)+vC*.05;
+  float l=lightAt(vW.xz,murkN(vW.xz)); vec3 m=murkTint(vec3(.23,.10,.29)*(.55+.75*s)+vC*.05,wat(vW.xz));
   gl_FragColor=vec4(distant(mix(m,c,l),vW.xz),1.); }`
 });
 
@@ -57,12 +60,12 @@ const seaMat = new T3.ShaderMaterial({
   float cr=abs(a-b); c=mix(c,vec3(.78,.96,.88),(1.-smoothstep(.012,.03,cr))*smoothstep(.52,.7,vn(w*.045+9.))*.6);
   float f=d-2.2-1.1*sin(uT*1.2+w.x*.09+w.y*.07); c=mix(c,vec3(1.,.97,.9),max(step(f,0.),(1.-step(.55,abs(f-2.4+(b-.5)*2.)))*.8));
   vec3 m=mix(vec3(.16,.065,.205),vec3(.275,.12,.335),smoothstep(.3,.75,n)); m=mix(m,vec3(.40,.19,.45),(1.-smoothstep(.0,.035,abs(n-.56)))*.55);
-  float e=l*(1.-l)*4.; vec3 o=mix(m,c,smoothstep(.35,.65,l)); o=mix(o,vec3(.98,.55,.50),e*e*.6);
+  vec4 wa=wat(w); c=dayTint(c,wa); m=murkTint(m,wa); float e=l*(1.-l)*4.; vec3 o=mix(m,c,smoothstep(.35,.65,l)); o=mix(o,vec3(.98,.55,.50),e*e*.6);
   gl_FragColor=vec4(distant(o,w),1.); }`
 });
 const waveH = (x, z, t) => .55 * Math.sin(x * .075 + t * 1.1) + .45 * Math.sin(z * .095 - t * 1.35) + .3 * Math.sin((x + z) * .14 + t * 1.9);
 {
-  const N = 512, d = new Uint8Array(N * N * 4), W = SEA * 2 + 80;
+  const N = 1024, d = new Uint8Array(N * N * 4), W = SEA * 2 + 80;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const v = clamp(sdf(((i + .5) / N - .5) * W, ((j + .5) / N - .5) * W) * 127 / 40 + 128, 0, 255), k = (j * N + i) * 4; d[k] = d[k + 1] = d[k + 2] = v; d[k + 3] = 255;
   }
@@ -155,8 +158,10 @@ function house(k, x, y, z, ry, s, roof, r) {
 }
 // the Weeping Stair's two flights: from ring, to ring, heights, compass angle
 ISLES.find(s => s.kind === 'light' && s.i === 1).gaps = [[.8, .66, 2.2, 6.2, 5.4], [.52, .39, 6.4, 11.3, 2.3]];
-ISLES.forEach((s, id) => {
-  s.id = id;
+const PALS = { glass: [0xf0a868, 0xffd08a, 0xc9603f, 0xd98a4a, 0xb8603c, 0xffb87a], hush: [0xc9a8c8, 0xe6cfe6, 0x7d5a96, 0x5f7f9c, 0x4f6a8c, 0x86a3b8], tangle: [0xb99a62, 0xd9bf82, 0x7d5c3c, 0x4f7a45, 0x3f6a3f, 0x79a352], reach: [0xc9c4cc, 0xe6e2e6, 0x8f8a9c, 0xa3a8a0, 0x8f978f, 0xc3c9bf] };
+ISLES.forEach((s, id) => { s.id = id; });
+function buildIsle(s) {
+  const id = s.id;
   const r = rng(900 + id), k = new Kit(), M = 40, stair = s.kind === 'light' && s.i === 1, big = s.kind === 'port' || s.kind === 'isle' || s.kind === 'hold', H = s.kind === 'port' || s.kind === 'hold' ? 7 : s.kind === 'light' ? 5.5 : s.kind === 'isle' ? 8 + r() * 7 : 4 + r() * 5;
   s.blk = [];
   const prof = stair ? [[1.05, -2], [.96, 1.2], [.76, 2.4], [.7, 6], [.48, 6.6], [.42, 11], [0, 11.6]] : s.kind === 'port' || s.kind === 'hold' ? [[1.05, -2], [.97, .7], [.84, 1.5], [.7, 2.3], [.5, 3.4], [.27, 6], [0, 7.4]] : big ? [[1.05, -2], [.95, .9], [.82, 1.8], [.72, H * .62], [.5, H * .8], [.25, H], [0, H * 1.1]] : [[1.06, -2], [.96, 1.2], [.84, H * .6], [.62, H * .85], [.4, H], [.2, H * 1.04], [0, H * 1.05]];
@@ -164,6 +169,7 @@ ISLES.forEach((s, id) => {
   const P = (i, j) => { j = (j + M) % M; const th = j / M * 6.2832, q = shoreR(s, th) * prof[i][0] * (1 + (i > 1 && i < 6 ? jit[i][j] * .08 : 0)); return [dirX(th) * q, prof[i][1] + (i > 1 && i < 6 ? jit[i][j] * prof[i][1] * .22 : 0), dirZ(th) * q]; };
   const pal = big ? [0xf3c98f, 0xffdfae, 0xd98a6a, 0x8cc070, 0x74b068, 0x9ccb78] : [0x8f4a5a, 0xb5656b, 0xcd7d76, 0xdd9583, 0xe3a48c, 0xeab79a];
   if (s.kind === 'port' || s.kind === 'hold') pal[2] = 0xe9bd87;
+  const wt = waterAt(s.x, s.z); if (PALS[wt]) PALS[wt].forEach((c, i) => { pal[i] = c; });
   if (stair) [0xf3c98f, 0xe3a48c, 0x9a5563, 0xeab79a, 0x9a5563, 0xf3c9a8].forEach((c, i) => { pal[i] = c; });
   for (let i = 0; i < 6; i++) for (let j = 0; j < M; j++) k.quad(pal[i], P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j));
   // height of the ground at a point relative to the island's middle, matching the mesh
@@ -177,7 +183,7 @@ ISLES.forEach((s, id) => {
     const pole = [dirX(p.dock) * j0 * .96 + dirZ(p.dock) * 3.4, dirZ(p.dock) * j0 * .96 - dirX(p.dock) * 3.4]; k.add(cyl(.16, .2, 11, 5), 0xfff1d6, pole[0], 6, pole[1]); s.pole = [pole[0], 10, pole[1]];
     if (s.kind === 'port') for (let i = 0; i < 15; i++) { const th = p.dock + (i % 2 ? 1 : -1) * (.16 + (i >> 1) * .19) , q = [.72, .55, .8][i % 3], d = R(th) * q; s.blk.push([dirX(th) * d, dirZ(th) * d, 2.6]); house(k, dirX(th) * d, top(q), dirZ(th) * d, th + (r() - .5) * .4, 1.05 + r() * .45, i % 4 === 3 ? 0x4d2459 : p.roof, r); }
     // each town has one landmark
-    const L = s.kind === 'port' ? s.i : 9; if (L < 9) { s.blk.push([0, 0, 3.2]); k.add(cyl(2.2, 2.8, 9, 8), 0xfff1d6, 0, 10, 0); }
+    const L = s.kind === 'port' ? s.i : 99; if (L < 99) { s.blk.push([0, 0, 3.2]); k.add(cyl(2.2, 2.8, 9, 8), 0xfff1d6, 0, 10, 0); }
     if (L === 9) { for (let i = 0; i < p.plots; i++) { const th = p.dock + (i - (p.plots - 1) / 2) * .62, d = R(th) * .56; s.plots = (s.plots || []).concat([[dirX(th) * d, top(.56), dirZ(th) * d, th]]); k.add(cyl(3, 3.2, .9, 8), 0xe0b58a, dirX(th) * d, top(.56) + .1, dirZ(th) * d); } }
     else if (L % 4 === 0) { k.add(cone(3.4, 5, 8), p.roof, 0, 17, 0); }
     else if (L % 4 === 1) { k.add(ico(3, 1), p.roof, 0, 15, 0); k.add(cyl(.2, .2, 6, 5), 0x4d2459, 0, 19, 0); }
@@ -199,9 +205,14 @@ ISLES.forEach((s, id) => {
     if (big) for (let i = 0; i < s.R * .7; i++) { const th = r() * 6.28, q = r() * .6, d = shoreR(s, th) * q; tree(k, dirX(th) * d, top(q) - .5, dirZ(th) * d, r, 1 + r() * .6); }
     for (let i = 0; i < 4; i++) { const th = r() * 6.28, d = shoreR(s, th) * 1.02; k.add(ico(1.2 + r() * 1.6), 0xb5656b, dirX(th) * d, .3, dirZ(th) * d, r(), r() * 6, r()); }
   }
+  if (s.post) { const y = H; k.add(cyl(1.5, 2.6, 13, 6), 0xd9dbe6, 0, y + 6, 0).add(cyl(2.6, 2, 1.6, 6), 0x3b3550, 0, y + 13, 0).add(cone(2.4, 2, 6), 0x8a8ea6, 0, y + 16.4, 0); s.eye = y + 14.4; const gl = glow(0xeaf6ff, 14); gl.position.y = s.eye; g.add(gl); }
+  if (s.page !== undefined) { k.add(cyl(.2, .3, 7, 5), 0x7a3b2e, 0, H * 1.1 + 3, 0).add(box(3.4, 1.8, .1), 0xb8433a, 1.7, H * 1.1 + 5.4, 0); }
   if (s.kind === 'light') s.y = stair ? 11.4 : 5.1;
   s.mesh = k.mesh(); g.add(s.mesh); g.traverse(o => { o.updateMatrixWorld(); }); scene.add(g);
-});
+  if (s.kind === 'hold') drawHold(s.i); if (s.kind === 'port' || s.kind === 'hold') drawFlags();
+}
+// islands are modelled the first time they come near, and hidden again when far away
+function showIsles(cx, cz) { const far = U.uFade.value.y * 1.12 + 45; let made = 0; for (const s of ISLES) { const d = Math.hypot(s.x - cx, s.z - cz) - s.R; if (d < far + 90 && !s.g && (made < 1 || d < far)) { buildIsle(s); made++; } if (s.g) s.g.visible = d < far + (s.kind === 'light' ? 60 : 0); } }
 
 // ---- bells and lens shards ----
 const bellObjs = BELLS.map(b => {
@@ -237,7 +248,7 @@ const puffs = Array.from({ length: 110 }, () => ({ x: Math.random() * 340, z: Ma
 function stepAir(dt, cx, cz) {
   const t = U.uT.value, W = 340;
   puffs.forEach((p, i) => { p.x += dt * 1.6; const x = cx + ((p.x - cx) % W + W) % W - W / 2, z = cz + ((p.z - cz) % W + W) % W - W / 2, want = lightJS(x, z) > .02 || sdf(x, z) < 4 ? 0 : 1; p.k = lerp(p.k, want, Math.min(1, dt * 2.4)); const s = p.s * p.k * (1 + .08 * Math.sin(t + p.p)); if (s < .1) puffM.setMatrixAt(i, ZERO); else put(puffM, i, x, s * .12, z, s * 1.5, s * .48, s, p.p); }); puffM.instanceMatrix.needsUpdate = true;
-  let n = 0; for (const r of ROADS) for (let s = (t * 13) % 15, i = 0; s < r.L; s += 15, i++) { const [x, z, a] = roadPoint(r, s); if (Math.abs(x - cx) > 150 || Math.abs(z - cz) > 150 || n > 168) continue; const o = ((i * 37) % 7 - 3) * 2.3, px = x + Math.cos(a) * o, pz = z - Math.sin(a) * o; put(streakM, n++, px, waveH(px, pz, t) + .3, pz, 1, 1, 1, a); } wipe(streakM, n);
+  let n = 0; for (const r of ROADS) if (cx > r.x0 - 150 && cx < r.x1 + 150 && cz > r.z0 - 150 && cz < r.z1 + 150) for (let s = (t * (r.fast ? 24 : 13)) % 15, i = 0; s < r.L; s += 15, i++) { const [x, z, a] = roadPoint(r, s); if (Math.abs(x - cx) > 150 || Math.abs(z - cz) > 150 || n > 168) continue; const o = ((i * 37) % 7 - 3) * 2.3, px = x + Math.cos(a) * o, pz = z - Math.sin(a) * o; put(streakM, n++, px, waveH(px, pz, t) + .3, pz, 1, 1, 1, a); } wipe(streakM, n);
 }
 let maxDpr = 2;
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, maxDpr)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
@@ -246,7 +257,7 @@ addEventListener('resize', resize); resize();
 // ---- flags, island buildings and people on foot ----
 const flagG = new T3.PlaneGeometry(4.6, 2.6, 4, 1).translate(2.3, 0, 0);
 function setFlag(s, hex) { if (!s.fl) { s.fl = new T3.Mesh(flagG, new T3.MeshBasicMaterial({ side: T3.DoubleSide })); s.fl.position.set(...s.pole); s.g.add(s.fl); } s.fl.material.color.set(hex); s.fl.visible = !!hex; }
-function drawFlags() { ISLES.forEach(s => { if (s.kind === 'port') setFlag(s, FAC[S.flag[s.i]].hex); if (s.kind === 'hold') setFlag(s, S.hold[s.i].own ? '#ffe28a' : FAC[HOLDS[s.i].claim].hex); }); }
+function drawFlags() { ISLES.forEach(s => { if (!s.pole) return; if (s.kind === 'port') setFlag(s, FAC[S.flag[s.i]].hex); if (s.kind === 'hold') setFlag(s, S.hold[s.i].own ? '#ffe28a' : FAC[HOLDS[s.i].claim].hex); }); }
 const BLOOK = {
   slipway: k => { k.add(box(4, .5, 6), 0xb97a50, 0, .8, 0, .15).add(box(.4, 3.5, 5), 0x7a3b2e, -1.8, 2, 0).add(box(.4, 3.5, 5), 0x7a3b2e, 1.8, 2, 0).add(box(1.6, 1.2, 4), 0xb8433a, 0, 1.7, 0); },
   store: k => { k.add(box(4.6, 3.4, 3.8), 0xe0a870, 0, 1.7, 0).add(roofG(5.4, 2.2, 5), 0x4d2459, 0, 3.4, 0).add(box(1.4, 2, .3), 0x7a3b2e, 0, 1, 2); },
@@ -259,7 +270,7 @@ const BLOOK = {
   mooring: k => { for (let i = 0; i < 5; i++) { const a = i * 1.257; k.add(cyl(.2, .4, 4.5, 5), 0x4d3a78, Math.sin(a) * 2, 2.2, Math.cos(a) * 2, .2 * Math.cos(a), 0, -.2 * Math.sin(a)); } k.add(ico(1.1), 0xb98cff, 0, 1.6, 0); }
 };
 function drawHold(i) {
-  const s = ISLES.find(q => q.kind === 'hold' && q.i === i); if (s.bg) { s.g.remove(s.bg); s.bg.geometry.dispose(); s.bg = null; } const k = new Kit(), b = S.hold[i].b;
+  const s = ISLES.find(q => q.kind === 'hold' && q.i === i); if (s.bg) { s.g.remove(s.bg); s.bg.geometry.dispose(); s.bg = null; } if (!s.plots) return; const k = new Kit(), b = S.hold[i].b;
   b.forEach((id, n) => { const q = new Kit(); BLOOK[id](q); const g = q.geo(), a = g.attributes.position, c = g.attributes.tint, [x, y, z, th] = s.plots[n], cs = Math.cos(th), sn = Math.sin(th); for (let v = 0; v < a.count; v++) { const px = a.getX(v), pz = a.getZ(v); k.p.push(x + px * cs + pz * sn, y + .4 + a.getY(v), z - px * sn + pz * cs); k.c.push(c.getX(v), c.getY(v), c.getZ(v)); } });
   if (b.length) { s.bg = k.mesh(); s.g.add(s.bg); }
 }

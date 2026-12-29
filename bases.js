@@ -13,13 +13,14 @@ const BUILD = [
 const freshHolds = () => HOLDS.map(() => ({ own: 0, b: [], store: GOODS.map(() => 0), coin: 0, folk: 0, raid: null, lost: 0, clear: 0, hp: 100, since: 0 }));
 const mine = i => S.hold[i].own, built = (i, b) => S.hold[i].own && S.hold[i].b.includes(b), inStore = i => S.hold[i].store.reduce((a, b) => a + b, 0), storeMax = i => built(i, 'store') ? 60 : 20;
 const holdName = i => HOLDS[i].name, owned = () => HOLDS.map((h, i) => i).filter(mine);
-const holdIncome = i => 4 + S.hold[i].folk * 2 + (i === 3 ? 9 : 0);
+const holdIncome = i => 4 + S.hold[i].folk * 2 + (HOLDS[i].toll || 0);
 const garrison = i => 1 + S.hold[i].folk / 4 + (built(i, 'battery') ? 2.5 : 0) + S.fleet.filter(f => f.post === 'guard' && f.at === i).length * 1.6;
 
 function holdAct(i) {
   if (mine(i)) return openHold(i);
   const h = HOLDS[i], H = S.hold[i], f = h.claim, asks = Object.entries(h.ask).map(([g, n]) => [gi(g), n]), can = asks.every(([k, n]) => S.cargo[k] >= n), list = asks.map(([k, n]) => `${n} ${GOODS[k].name.toLowerCase()}`).join(' and ');
   if (H.clear === 2) return startFoot(ISLES.find(s => s.kind === 'hold' && s.i === i), 'storm');
+  if (owned().length > 3) { P.v = 0; return say(h.name, `${h.folk}`, h.face, 'They would have you, but you already hold four islands, and nobody can mind five. Not even you.', [{ t: 'Fair enough' }]); }
   P.v = 0; say(h.name, `${h.folk}. Claimed by the ${FAC[f].name}`, h.face, `${h.plea}\n\n${h.gift}. ${h.flaw}. Room for ${h.plots} buildings.`, [
     { t: `Give them ${list}`, s: can ? 'You will be asked to stay. No one takes offence' : `You have ${asks.map(([k]) => S.cargo[k]).join(' and ')}. Come back with the rest`, f: () => { if (!can) { Snd.play('no'); return; } asks.forEach(([k, n]) => { S.cargo[k] -= n; }); takeHold(i, 'ask'); } },
     { t: `Charter it for ${h.price} coin`, s: std(f) < 15 ? `The ${FAC[f].name} would want 15 standing. You have ${Math.round(std(f))}` : `Bought fair and square from the ${FAC[f].name}`, f: () => { if (S.coin < h.price || std(f) < 15) { Snd.play('no'); toast(std(f) < 15 ? 'They do not trust you with it yet' : 'Not enough coin'); return; } S.coin -= h.price; S.fac[f].coin += h.price; takeHold(i, 'charter'); } },
@@ -37,11 +38,13 @@ function dayHolds(day) {
   owned().forEach(i => {
     const H = S.hold[i], h = HOLDS[i], cap = holdIncome(i) * 10; H.coin = Math.min(cap, H.coin + holdIncome(i)); H.hp = Math.min(100, H.hp + 8);
     const room = () => inStore(i) < storeMax(i); if (built(i, 'garden') && room()) H.store[gi('grain')]++;
-    if (built(i, 'workshop')) for (let n = 0; n < (i === 1 ? 2 : 1); n++) if (H.store[gi('timber')] && H.store[gi('ink')]) { H.store[gi('timber')]--; H.store[gi('ink')]--; H.store[gi('powder')]++; }
+    if (built(i, 'workshop')) for (let n = 0; n < (h.fast ? 2 : 1); n++) if (H.store[gi('timber')] && H.store[gi('ink')]) { H.store[gi('timber')]--; H.store[gi('ink')]--; H.store[gi('powder')]++; }
     if (built(i, 'longhouse') && H.folk < 8 && day % 3 === 0) { H.folk++; if (S.spare) { S.spare--; H.folk = Math.min(8, H.folk + 1); } }
+    if (h.grows && day % h.grows[1] === 0 && room()) H.store[gi(h.grows[0])]++;
+    if (h.homely && H.folk < 4 && day % 3 === 0) H.folk++;
     if (i === 1 && day % 12 === 0 && H.coin > 20) { H.coin -= 20; news('Old Bellows shook again. Twenty coin of crockery.'); }
     if (!H.raid && day - H.since > 16 && S.grow && !G.boss && !G.foot && !owned().some(q => S.hold[q].raid)) {
-      const p = (.022 + .012 * Math.max(...raidFoes().map(ageOf))) * (i === 2 ? .5 : i === 3 ? 2 : 1); if (R() < p) { H.raid = { day: day + (built(i, 'lookout') ? 9 : 6), f: pick(raidFoes()), plan: 'none' }; }
+      const p = (.022 + .012 * Math.max(...raidFoes().map(ageOf))) * (h.hidden ? .5 : h.hot ? 2 : 1); if (R() < p) { H.raid = { day: day + (built(i, 'lookout') ? 9 : 6), f: pick(raidFoes()), plan: 'none' }; }
     }
     if (H.raid && day >= H.raid.day) { if (Math.hypot(P.x - h.dx, P.z - h.dz) < 330) liveRaid(i); else autoRaid(i); }
   });
@@ -84,7 +87,7 @@ function dayFleet() {
     if (S.coin >= 3) { S.coin -= 3; f.owe = 0; } else if (++f.owe > 5) { S.fleet = S.fleet.filter(q => q !== f); G.ships.filter(s => s.ref === f).forEach(s => { s.mine = 0; s.ref = null; s.state = 'gone'; }); toast(`${f.cap} has not been paid and has sailed off in the ${f.name}`, 4500); continue; }
     if (f.post !== 'with') f.hp = Math.min(f.max, f.hp + 6);
     if (f.post === 'trade') {
-      let b = null; for (let a = 0; a < 8; a++) for (let c = 0; c < 8; c++) if (a !== c && !hates(S.flag[a]) && !hates(S.flag[c])) GOODS.forEach((g, k) => { if (S.stock[a][k] < 6) return; const v = (price(c, k) - price(a, k)) * .8; if (!b || v > b.v) b = { v, a, c, k }; });
+      let b = null; for (let a = 0; a < PORTS.length; a++) for (let c = 0; c < PORTS.length; c++) if (a !== c && !hates(S.flag[a]) && !hates(S.flag[c])) GOODS.forEach((g, k) => { if (S.stock[a][k] < 6) return; const v = (price(c, k) - price(a, k)) * .8; if (!b || v > b.v) b = { v, a, c, k }; });
       if (b && b.v > 0) { const n = f.kind === 'hauler' ? 3 : 2; S.stock[b.a][b.k] -= n; S.stock[b.c][b.k] += n; const c = Math.min(f.kind === 'hauler' ? 22 : 12, Math.round(b.v * n * .3)); S.coin += c; S.st.earned += c; f.made = (f.made || 0) + c; }
       if (R() < .012 * (1 + ageOf('loose'))) { f.hp -= 25; if (f.hp <= 0) { S.fleet = S.fleet.filter(q => q !== f); news(`The ${f.name} did not come back from her trade run.`); toast(`The ${f.name} was lost on a trade run`, 4200); } else news(`The ${f.name} was chased, and came home with holes in her.`); }
     }

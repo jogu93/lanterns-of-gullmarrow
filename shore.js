@@ -1,7 +1,7 @@
 // Going ashore: walking the real islands with two crew and a hand lantern.
 const MARKS = ['“First captain. They told me one light would be enough. It is never one.”', '“Second. The Murk is warm if you put your hand in it. Why would it be warm?”', '“Third captain. I heard singing out past Slackwater. Children, I think.”', '“Fourth. Sold my share of the oil. I am not proud, I am only cold.”', '“Fourth again. Gave the coin away. Colder. Better.”', '“Fifth captain. There are roofs out there with no light on. Somebody is choosing that.”', '“Sixth. She never tells you how many came before. Ask her.”', '“Sixth. If you are the seventh, ring the bells first. Give them time to move.”'];
 const TOWN = ['“You’re the one with the debt. We’ve a sweepstake on it.”', '“My cousin joined the Office. We don’t talk about her. We talk to her, just not about her.”', '“Fog’s thin tonight. Makes the eels peckish.”', '“I count ships. Someone should. Eleven today, and one of them twice.”', '“They say the Undertide have no lamps at all. How do they find their boots?”', '“Bread’s gone up. Everything’s gone up except the ceiling.”', '“Never trust a hauler riding high in the water. Someone’s already had it.”', '“I once saw daylight all week. I was sick of it by Thursday. I’d give anything.”'];
-const LOOT = { timber: ['a stack of driftwood', 0xb97a50], grain: ['a sack of grain', 0xffe28a], oil: ['a cask of lamp oil', 0xffb84d], coin: ['a lost purse', 0xffe28a], folk: ['someone waving', 0xfff1d6], mark: ['scratches in the rock', 0xa8fff0] };
+const LOOT = { timber: ['a stack of driftwood', 0xb97a50], grain: ['a sack of grain', 0xffe28a], oil: ['a cask of lamp oil', 0xffb84d], coin: ['a lost purse', 0xffe28a], folk: ['someone waving', 0xfff1d6], mark: ['scratches in the rock', 0xa8fff0], page: ['an oilcloth packet', 0xff8d72] };
 const crewLook = i => { const l = S.crew.map(id => CREW.find(c => c.id === id)).filter(Boolean)[i]; const f = l ? l.face : [{ skin: '#c98d6b', coat: '#17736e', hat: 'cap' }, { skin: '#e8b48f', coat: '#9d7bd8', hat: 'none', hair: '#c76b3a' }][i]; return { ...f, hatc: f.coat }; };
 
 const near = (a, b, r) => Math.hypot(a.x - b.x, a.z - b.z) < r;
@@ -15,6 +15,7 @@ function onJetty(s, x, z) { const p = siteOf(s); if (!p) return false; const u =
 const level3 = (s, x, z) => { if (!s.gaps) return 0; const q = Math.hypot(x, z) / shoreR(s, Math.atan2(x, z)); return q > .73 ? 0 : q > .455 ? 1 : 2; };
 
 function startFoot(s, mode) {
+  if (!s.g) buildIsle(s);
   dropStick(); P.v = 0; const p = siteOf(s), F = G.foot = { s, mode, a: 0, nerve: 100, shout: 0, thr: 0, men: [], foes: [], items: [], folk: [], doors: [], t: 0 };
   let th = p ? p.dock : Math.atan2(P.x - s.x, P.z - s.z), d = p ? shoreR(s, th) + 4 : shoreR(s, th) * .9; if (mode === 'stair') { th = 5.4 + 2.9; d = shoreR(s, th) * .9; }
   F.x = dirX(th) * d; F.z = dirZ(th) * d; F.boat = { x: F.x, z: F.z }; F.a = th + Math.PI; const add = (look, o) => { const g = figure(look); scene.add(g); return { g, x: F.x, z: F.z, a: F.a, ...o }; };
@@ -24,6 +25,7 @@ function startFoot(s, mode) {
   if (mode === 'storm') { const n = 3 + HOLDS[s.i].guard.length; for (let i = 0; i < n; i++) { const a = p.dock + (i - (n - 1) / 2) * .5; F.foes.push(add({ skin: '#a8714e', coat: FAC[HOLDS[s.i].claim].hex, hat: 'cap', lamp: 1, glow: 0xff9a6b, s: 1.25 }, { q: .5, a0: a, w: .3, i, nerve: 26, alert: 0, daze: 0, ph: i })); const f = F.foes[i], r = shoreR(s, a) * .5; f.x = dirX(a) * r; f.z = dirZ(a) * r; } toast('Break their nerve: shout, throw, or flash your lamp close up', 5000); }
   if (mode === 'walk') {
     const age = Math.floor(S.day / 14), got = S.got[s.id], r = rng(s.id * 131 + age * 17), taken = got && got[0] === age ? got[1] : 0, n = s.R > 15 ? 4 : 2; let mk = S.marks.length < MARKS.length && !S.markAt[s.id] && s.kind === 'isle';
+    if (s.page !== undefined && S.lit.includes(0) && !S.pages.includes(s.page)) { const a = Math.atan2(F.x, F.z) + 2.4, e = { x: dirX(a) * shoreR(s, a) * .6, z: dirZ(a) * shoreR(s, a) * .6, k: 'page', i: 9 }; e.g = marker(LOOT.page[1]); scene.add(e.g); F.items.push(e); }
     for (let i = 0; i < n; i++) { let k = ['timber', 'grain', 'timber', 'oil', 'coin', 'folk', 'timber'][r() * 7 | 0], a = r() * 6.28, q = .5 + r() * .35; if (mk && i === 0) { k = 'mark'; q = .15; } if (taken & 1 << i) continue; const e = { x: dirX(a) * shoreR(s, a) * q, z: dirZ(a) * shoreR(s, a) * q, k, i }; if (k === 'folk') { e.p = add({ skin: '#f0c3a0', coat: '#17a398', hat: 'none', hair: '#c76b3a' }); e.p.x = e.x; e.p.z = e.z; } e.g = marker(LOOT[k][1]); scene.add(e.g); F.items.push(e); }
   }
   if (s.kind === 'port') {
@@ -59,14 +61,15 @@ function footShout() { const F = G.foot; if (F.shout > 0) return; F.shout = 5; S
 function footLamp() { const F = G.foot; S.bright = S.bright ? 0 : 1; Snd.play('lamp'); if (S.bright) F.foes.forEach(f => { if (near(f, F, 9) && f.nerve > 0) { f.daze = 2.4; scare(f, 8); } }); }
 function footAct() {
   const F = G.foot, s = F.s; let b = null; for (const e of F.doors) if (near(e, F, 4)) b = { t: `Enter ${e.n}`, f: () => { G.port = s.i; tab = e.t; $('sheet').className = ''; $('sheet').hidden = false; dropStick(); drawPort(); } };
-  for (const e of F.items) if (near(e, F, 3.6)) b = { t: e.k === 'mark' ? 'Read the scratches' : e.k === 'folk' ? 'Talk to them' : `Take ${LOOT[e.k][0]}`, f: () => takeItem(e) };
+  for (const e of F.items) if (near(e, F, 3.6)) b = { t: e.k === 'page' ? 'Open the oilcloth packet' : e.k === 'mark' ? 'Read the scratches' : e.k === 'folk' ? 'Talk to them' : `Take ${LOOT[e.k][0]}`, f: () => takeItem(e) };
   for (const e of F.folk) if (!b && near(e, F, 3.4)) b = { t: 'Talk', f: () => say('A local', PORTS[s.i].name, null, e.line || `“${rumour(s.i)}”`, [{ t: 'Good to know' }]) };
   if (F.mode === 'stair' && Math.hypot(F.x, F.z) < 6.5) b = { t: S.oil >= 10 ? 'Light the lamp' : 'Needs 10 flasks of oil', f: () => { if (S.oil < 10) { Snd.play('no'); toast('Harbours sell lamp oil at 3 coin a flask'); return; } endFoot(); S.stair = 3; lightUp(1); } };
-  if (!b && F.mode === 'walk' && s.kind === 'isle' && Math.hypot(F.x, F.z) < 3.5 && !(S.spy > S.day)) b = { t: 'Climb up and look around', f: () => { S.spy = S.day + 4; Snd.play('good'); toast('From up here you can count sails. Ships now show on your chart for 4 days.', 4000); } };
+  if (!b && F.mode === 'walk' && s.kind === 'isle' && Math.hypot(F.x, F.z) < 3.5 && !(S.spy > S.day)) b = { t: 'Climb up and look around', f: () => { S.spy = S.day + 4; reveal(s.x, s.z, 380); Snd.play('good'); toast('From up here you can count sails. Ships now show on your chart for 4 days.', 4000); } };
   if (!b && near(F.boat, F, 4.5) && F.t > 1) b = { t: s.kind === 'port' ? 'Back to the ship' : 'Row back', f: () => { const i = s.kind === 'port' ? s.i : -1, h = s.kind === 'hold' && S.hold[s.i].own ? s.i : -1; endFoot(); save(); if (i >= 0) openPort(i); else if (h >= 0) openHold(h); } };
   return b;
 }
 function takeItem(e) {
+  if (e.k === 'page') { const F = G.foot; scene.remove(e.g); F.items.splice(F.items.indexOf(e), 1); return foundPage(F.s.page); }
   const F = G.foot, s = F.s, age = Math.floor(S.day / 14); let t = ''; const k = e.k, room = holdMax() - holdUsed();
   if ((k === 'timber' || k === 'grain') && room < 1) { Snd.play('no'); toast('No room in the hold'); return; }
   if (k === 'timber' || k === 'grain') { const n = Math.min(room, 2); S.cargo[gi(k)] += n; t = `${n} ${GOODS[gi(k)].name.toLowerCase()} aboard`; } if (k === 'oil') { S.oil = Math.min(OILMAX, S.oil + 6); t = '6 flasks of oil'; } if (k === 'coin') { const c = 15 + (R() * 30 | 0); S.coin += c; t = `${c} coin`; }

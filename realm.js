@@ -54,11 +54,11 @@ function rumour(i) {
 // ---- cargoes: every hauler at sea is a real one ----
 const NEED = { glass: 'timber', spring: 'rope', powder: 'ink' };
 // daily output per maker, set so the whole sea makes slightly more than it uses
-const RATE = GOODS.map(g => { const w = PORTS.filter(p => p.wants.includes(g.id)).length, m = PORTS.filter(p => p.makes.includes(g.id)).length; return (w * 1.5 + (8 - w) * .45) * 1.12 / m; });
+const RATE = GOODS.map(g => { const w = PORTS.filter(p => p.wants.includes(g.id)).length, m = PORTS.filter(p => p.makes.includes(g.id)).length; return (w * 1.5 + (PORTS.length - w) * .45) * 1.12 / m; });
 const gi = id => GOODS.findIndex(g => g.id === id);
 function newConvoy() {
-  let b = null; for (let t = 0; t < 26; t++) {
-    const a = R() * 8 | 0, c = R() * 8 | 0, k = R() * GOODS.length | 0; if (a === c || S.stock[a][k] < 9 || atWar(S.flag[a], S.flag[c]) && R() < .7) continue;
+  let b = null; for (let t = 0; t < 40; t++) {
+    const a = R() * PORTS.length | 0, c = R() * PORTS.length | 0, k = R() * GOODS.length | 0; if (a === c || S.stock[a][k] < 9 || Math.hypot(PORTS[a].x - PORTS[c].x, PORTS[a].z - PORTS[c].z) > 1100 || atWar(S.flag[a], S.flag[c]) && R() < .7) continue;
     const v = (factor(S.stock[c][k]) - factor(S.stock[a][k])) * GOODS[k].base ** .55; if (v > 0 && (!b || v > b.v)) b = { v, a, c, k };
   }
   if (!b) return; const n = Math.min(6, S.stock[b.a][b.k] - 5 | 0); if (n < 2) return; S.stock[b.a][b.k] -= n; S.conv.push({ id: ++S.tick, a: b.a, b: b.c, k: b.k, n, x: PORTS[b.a].dx, z: PORTS[b.a].dz, f: S.flag[b.a] });
@@ -68,7 +68,7 @@ function dropConvoy(c, robbed) { const i = S.conv.indexOf(c); if (i < 0) return;
 function landConvoy(c) { S.stock[c.b][c.k] = Math.min(40, S.stock[c.b][c.k] + c.n); const v = worth(c) * .022; S.fac[c.f].coin += v; S.fac[S.flag[c.b]].coin += v; S.conv.splice(S.conv.indexOf(c), 1); }
 function stepRealm(dt) {
   for (const c of [...S.conv]) { if (c.live) continue; const p = PORTS[c.b], dx = p.dx - c.x, dz = p.dz - c.z, d = Math.hypot(dx, dz); if (d < 14) { landConvoy(c); continue; } c.x += dx / d * 10 * dt; c.z += dz / d * 10 * dt; }
-  if (S.conv.length < 9 && R() < dt * .5) newConvoy();
+  if (S.conv.length < 15 && R() < dt * .8) newConvoy();
   const d = Math.floor(S.day); while (S.lastDay < d) { S.lastDay++; dayTick(S.lastDay); }
 }
 function dayTick(day) {
@@ -78,14 +78,14 @@ function dayTick(day) {
   }));
   const quiet = G.boss || G.foot;
   for (const f of FACS) {
-    const F = S.fac[f], n = S.flag.filter(q => q === f).length; F.coin = F.coin * (F.coin > 0 ? .965 : 1) + n * 9 + (f === 'loose' ? 14 : f === 'tide' ? 14 : f === 'office' ? 8 : 0) - 14 - F.age * 9 - (n > 3 ? (n - 3) * 12 : 0);
+    const F = S.fac[f], n = S.flag.filter(q => q === f).length; F.coin = F.coin * (F.coin > 0 ? .965 : 1) + n * 7 + (f === 'office' ? 7 : 0) - 14 - F.age * 9 - (n > 4 ? (n - 4) * 12 : 0);
     const nx = AGES[F.age + 1]; if (S.grow && !quiet && nx && day * D().grow >= nx.day && F.coin >= nx.cost) { F.coin -= nx.cost; F.age++; news(`Money has reached the ${FAC[f].name} fleet. Its ships are ${['', 'sailing in pairs', 'armoured now', 'out in full strength'][F.age]}.`); toast(`${FAC[f].name}: stronger ships are out`, 4200); }
     if (F.coin < -60) { F.coin = 160; if (F.age) { F.age--; news(`${FAC[f].name} crews have gone unpaid, and the best ships are laid up.`); } else if (n > 1) { const t = FACS.filter(q => q !== f).sort((a, b) => S.fac[b].coin - S.fac[a].coin)[0]; flip([...S.flag.keys()].filter(i => S.flag[i] === f && i).pop(), t); } }
   }
   // hungry harbours change flags: shortages decide where, money decides who
   if (day % 6 === 0 && day > 8 && S.grow && !quiet) {
-    const hungry = i => S.stock[i].filter(q => q < 6).length, t = [2, 4, 7].filter(i => hungry(i) >= 3).sort((a, b) => hungry(b) - hungry(a))[0];
-    if (t !== undefined && R() < .6) { const c = FACS.filter(f => f !== S.flag[t] && S.flag.filter(q => q === f).length < 4), sum = c.reduce((a, f) => a + Math.max(50, S.fac[f].coin), 0); let z = R() * sum, w = c[0]; for (const f of c) { z -= Math.max(50, S.fac[f].coin); if (z <= 0) { w = f; break; } } S.fac[w].coin -= 200; flip(t, w); }
+    const hungry = i => S.stock[i].filter(q => q < 6).length, t = [2, 4, 7, 10, 12].filter(i => hungry(i) >= 3).sort((a, b) => hungry(b) - hungry(a))[0];
+    if (t !== undefined && R() < .6) { const c = FACS.filter(f => f !== S.flag[t] && S.flag.filter(q => q === f).length < 5), sum = c.reduce((a, f) => a + Math.max(50, S.fac[f].coin), 0); let z = R() * sum, w = c[0]; for (const f of c) { z -= Math.max(50, S.fac[f].coin); if (z <= 0) { w = f; break; } } S.fac[w].coin -= 200; flip(t, w); }
   }
   if (S.debt > 0) { S.debt += D().debt; if (S.debt > 3600 && day % 12 === 0) S.bail = 1; }
   if (day % 4 === 0) FACS.forEach(f => { if (S.std[f] < FAC[f].start) S.std[f]++; });
@@ -96,9 +96,9 @@ function flip(i, f) { if (i === undefined || i < 1) return; const was = S.flag[i
 // ---- notices, posted by whoever holds the harbour ----
 function makeBoard(i) {
   const d = Math.floor(S.day / 2); if (S.boardDay[i] === d && S.board[i]) return; S.boardDay[i] = d; const out = [], f = S.flag[i];
-  let to; do to = R() * 8 | 0; while (to === i); const n = 2 + (R() * 4 | 0), dist = Math.hypot(PORTS[i].x - PORTS[to].x, PORTS[i].z - PORTS[to].z);
+  const open = PORTS.map((p, n) => n).filter(n => n !== i && portOpen(n)).sort((a, b) => Math.hypot(PORTS[a].x - PORTS[i].x, PORTS[a].z - PORTS[i].z) - Math.hypot(PORTS[b].x - PORTS[i].x, PORTS[b].z - PORTS[i].z)).slice(0, 7), to = pick(open); const n = 2 + (R() * 4 | 0), dist = Math.hypot(PORTS[i].x - PORTS[to].x, PORTS[i].z - PORTS[to].z);
   out.push({ type: 'haul', fac: f, to, n, what: R() * 5 | 0, pay: Math.round((30 + dist * .13 + n * 9) / 5) * 5 });
-  const foe = FACS.filter(q => atWar(q, f)); if (foe.length) for (let q = 0; q < 60; q++) { const x = clamp(PORTS[i].x + (R() * 2 - 1) * 260, -520, 520), z = clamp(PORTS[i].z + (R() * 2 - 1) * 260, -520, 520); if (sdf(x, z) > 30 && PORTS.every(p => Math.hypot(p.x - x, p.z - z) > 120)) { out.push({ type: 'hunt', fac: f, foe: pick(foe), who: R() * ROGUES.length | 0, x, z, pay: 120 + S.lit.length * 45 + (R() * 5 | 0) * 10 }); break; } }
+  const foe = FACS.filter(q => atWar(q, f)); if (foe.length) for (let q = 0; q < 60; q++) { const x = clamp(PORTS[i].x + (R() * 2 - 1) * 260, -1120, 1120), z = clamp(PORTS[i].z + (R() * 2 - 1) * 260, -1120, 1120); if (sdf(x, z) > 30 && PORTS.every(p => Math.hypot(p.x - x, p.z - z) > 120)) { out.push({ type: 'hunt', fac: f, foe: pick(foe), who: R() * ROGUES.length | 0, x, z, pay: 120 + S.lit.length * 45 + (R() * 5 | 0) * 10 }); break; } }
   const low = GOODS.map((g, k) => k).sort((a, b) => S.stock[i][a] - S.stock[i][b])[0]; if (S.stock[i][low] < 7) { const m = 3 + (R() * 3 | 0); out.push({ type: 'supply', fac: f, to: i, k: low, n: m, pay: Math.round(GOODS[low].base * m * 1.9 / 5) * 5 }); }
   S.board[i] = out;
 }

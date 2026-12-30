@@ -46,9 +46,9 @@ function drawPort() {
       return `<div class="row"><div><b>${g.name}</b>${have ? ` · ${have} aboard` : ''}${tag}, stock ${lv}</small>${best ? `<small>Sold for ${best.p} at ${best.n}</small>` : ''}</div><button data-sell="${k}" ${have ? '' : 'disabled'}>Sell<small> at ${s}</small></button><button class="buy" data-buy="${k}" ${S.coin < b || S.stock[i][k] < 1 || holdUsed() >= holdMax() ? 'disabled' : ''}>Buy<small> at ${b}</small></button></div>`;
     }).join('');
   } else if (tab === 'yard') {
-    const miss = Math.ceil(hullMax() - S.hull), cost = Math.ceil(miss * .6);
+    const miss = Math.ceil(hullMax() - S.hull), cost = Math.ceil(miss * .6 * D().cost);
     h = `<div class="row"><div><b>Repairs</b><small>${miss ? `${miss} strength missing` : 'Not a scratch on you'}</small></div><span></span><button class="buy" data-fix="1" ${miss && S.coin > 0 ? '' : 'disabled'}>Mend<small> for ${Math.min(cost, S.coin)}</small></button></div>`;
-    h += UPGRADES.map(u => { const l = S.up[u.id]; return `<div class="row"><div><b>${u.name}</b><span class="pips">${[1, 2, 3].map(n => `<i class="${l >= n ? 'on' : ''}"></i>`).join('')}</span><small>${u.what[l]}${l < 3 ? `, next: ${u.what[l + 1].toLowerCase()}` : ', the best there is'}</small></div><span></span>${l < 3 ? `<button class="buy" data-up="${u.id}" ${S.coin < UPCOST[l] ? 'disabled' : ''}>Fit<small> for ${UPCOST[l]}</small></button>` : '<b>Done</b>'}</div>`; }).join('');
+    h += UPGRADES.map(u => { const l = S.up[u.id]; return `<div class="row"><div><b>${u.name}</b><span class="pips">${[1, 2, 3].map(n => `<i class="${l >= n ? 'on' : ''}"></i>`).join('')}</span><small>${u.what[l]}${l < 3 ? `, next: ${u.what[l + 1].toLowerCase()}` : ', the best there is'}</small></div><span></span>${l < 3 ? `<button class="buy" data-up="${u.id}" ${S.coin < upCost(l) ? 'disabled' : ''}>Fit<small> for ${upCost(l)}</small></button>` : '<b>Done</b>'}</div>`; }).join('');
     if (S.flag[i] === 'guild' && !S.lining) h += `<div class="row"><div><b>Heat lining</b><small>Keeps the hull cool in the Glassfields, for good</small></div><span></span><button class="buy" data-line="1" ${S.coin < 260 ? 'disabled' : ''}>Fit<small> for 260</small></button></div>`;
     h += shipSale(i) + fleetRows();
   } else if (tab === 'crew') {
@@ -70,8 +70,8 @@ function drawPort() {
   on('[data-t]', d => { tab = d.t; b.scrollTop = 0; Snd.play('tap'); }); on('[data-q]', d => { qty = +d.q; });
   on('[data-buy]', d => trade(i, +d.buy, 1)); on('[data-sell]', d => trade(i, +d.sell, -1));
   on('[data-oil]', () => { let n = qty; while (n-- && S.coin >= 3 && S.oil <= OILMAX - 1) { S.coin -= 3; S.oil++; } Snd.play('buy'); });
-  on('[data-fix]', () => { const m = hullMax() - S.hull, c = Math.min(S.coin, Math.ceil(m * .6)); S.coin -= c; S.hull = Math.min(hullMax(), S.hull + Math.ceil(c / .6)); Snd.play('buy'); });
-  on('[data-up]', d => { S.coin -= UPCOST[S.up[d.up]]; S.up[d.up]++; if (d.up === 'hull') S.hull = hullMax(); Snd.play('good'); refit(); });
+  on('[data-fix]', () => { const m = hullMax() - S.hull, e = .6 * D().cost, c = Math.min(S.coin, Math.ceil(m * e)); S.coin -= c; S.hull = Math.min(hullMax(), S.hull + Math.ceil(c / e)); Snd.play('buy'); });
+  on('[data-up]', d => { S.coin -= upCost(S.up[d.up]); S.up[d.up]++; if (d.up === 'hull') S.hull = hullMax(); Snd.play('good'); refit(); });
   on('[data-hire]', d => { const c = CREW.find(q => q.id === d.hire); S.coin -= c.cost; S.crew.push(c.id); Snd.play('good'); });
   on('[data-line]', () => { S.coin -= 260; S.lining = 1; Snd.play('good'); }); on('[data-paper]', () => { S.coin -= 90; S.papers = S.day + 12; Snd.play('good'); toast('“Your name is Agnes. Try to look like an Agnes.”', 3500); }); on('[data-scrap]', () => { if (chartScrap()) { S.coin -= 40; Snd.play('good'); } });
   on('[data-div]', () => { S.coin -= 150; S.stair = 2; G.ships.filter(s => s.tag === 'stair').forEach(s => { s.state = 'gone'; s.tag = null; }); Snd.play('good'); moved({ loose: 4 }); toast('By the time you get there, they will be chasing something else', 4000); });

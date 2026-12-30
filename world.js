@@ -178,7 +178,7 @@ function flowAt(x, z) {
   let best = ROADW, fx = 0, fz = 0;
   for (const r of ROADS) if (x > r.x0 - 12 && x < r.x1 + 12 && z > r.z0 - 12 && z < r.z1 + 12) for (const g of r.seg) {
     const t = clamp((x - g.x) * g.ux + (z - g.z) * g.uz, 0, g.l), d = Math.hypot(x - g.x - g.ux * t, z - g.z - g.uz * t);
-    if (d < best) { best = d; const k = Math.min(1, (ROADW - d) / 5) * (r.fast ? 1.9 : 1); fx = g.ux * k; fz = g.uz * k; }
+    if (d < best) { best = d; const k = Math.min(1, (ROADW - d) / 5) * (r.fast ? 1.9 : 1) * roadPull(r, g.s + t); fx = g.ux * k; fz = g.uz * k; }
   }
   return [fx, fz];
 }
@@ -235,3 +235,18 @@ const VENTS = spots(31, 26, 'glass', 17, 85, 14), WRECKS = [...spots(41, 16, 'ta
 const TOWERS = ISLES.filter(s => s.kind === 'rock' && s.w === 'reach').slice(0, 11); TOWERS.forEach((s, i) => { s.post = 1; s.sweep = i; });
 const CHIMES = []; for (const q of ROADS) for (let l = 60; l < q.L - 40; l += 105) { const [x, z, a] = roadPoint(q, l); if (waterAt(x, z) === 'hush') { const s = CHIMES.length % 2 ? 1 : -1, X = x + Math.cos(a) * 14 * s, Z = z - Math.sin(a) * 14 * s; if (sdf(X, Z) > 7) CHIMES.push({ x: X, z: Z, f: CHIMES.length % 4 }); } }
 { GRID = Array.from({ length: GN * GN }, (_, k) => { const x = (k % GN - 13 + .5) * CELL, z = ((k / GN | 0) - 13 + .5) * CELL; return ISLES.filter(s => Math.hypot(s.x - x, s.z - z) < s.R * 1.3 + 71 + 92); }); }
+
+// Last of all, so that no island moves: end every tide road short of its harbours. Each harbour's gap widens until
+// the roads that meet there no longer touch, and every road fades in and out instead of starting at full pull.
+{
+  const pt = (r, l) => roadPoint(r, clamp(l, 0, r.L)), cut = ROADS.map(() => [0, 0]);
+  { const r = ROADS[15], o = ROADS[2].seg; let l = 60; while (l < r.L && !o.some(g => { const q = pt(r, l); return Math.hypot(q[0] - g.x, q[1] - g.z) < 34; })) l += 3; cut[15][1] = r.L - l; } // this one would cross another on its way in, so it stops there instead
+  PORTS.forEach((p, i) => {
+    const ends = []; ROADS.forEach((r, n) => { if (r.from === i) ends.push([r, n, 0]); if (r.to === i && !cut[n][1]) ends.push([r, n, 1]); });
+    const at = (e, l) => pt(e[0], e[2] ? e[0].L - l : l), off = (e, g) => { let l = 0; while (l < e[0].L * .4 && Math.hypot(at(e, l)[0] - p.dx, at(e, l)[1] - p.dz) < g) l += 3; return l; };
+    let g = 48; for (; g < 150; g += 4) { let ok = 1; for (let a = 0; a < ends.length && ok; a++) for (let b = 0; b < a && ok; b++) { const la = off(ends[a], g), lb = off(ends[b], g); for (let u = 0; u < 150 && ok; u += 6) for (let v = 0; v < 150; v += 6) { const A = at(ends[a], la + u), B = at(ends[b], lb + v); if (Math.hypot(A[0] - B[0], A[1] - B[1]) < 23) { ok = 0; break; } } } if (ok) break; }
+    ends.forEach(e => { cut[e[1]][e[2]] = off(e, g); }); p.gap = g;
+  });
+  ROADS.forEach((r, n) => { const [a, b] = cut[n], end = r.L - b, seg = []; for (const g of r.seg) { const s0 = Math.max(g.s, a), s1 = Math.min(g.s + g.l, end); if (s1 - s0 < .01) continue; seg.push({ ...g, x: g.x + g.ux * (s0 - g.s), z: g.z + g.uz * (s0 - g.s), l: s1 - s0, s: s0 - a }); } r.seg = seg; r.L = end - a; });
+}
+const roadPull = (r, s) => clamp(Math.min(s, r.L - s) / 28, 0, 1);

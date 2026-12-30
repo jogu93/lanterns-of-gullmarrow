@@ -72,8 +72,8 @@ const KIND = {
 };
 const KNAME = { cutter: 'Office cutter', barge: 'Office barge', sloop: 'League sloop', oiler: 'Guild oil ship', raider: 'Raider', skiff: 'Undertide skiff', hauler: 'Trading hauler', snuffer: 'Flagship' };
 function spawn(kind, x, z, o = {}) {
-  const k = KIND[kind], fac = o.fac || k.fac, tough = o.mine ? 1 : kind === 'snuffer' ? 1 + .1 * ageOf('office') : k.civil ? 1 : 1 + .22 * ageOf(fac) + .06 * S.lit.length + { home: 0, tangle: .08, glass: .12, hush: .08, reach: .25 }[waterAt(x, z)], mesh = shipModel(kind, 0, !!o.mine); scene.add(mesh);
-  const s = { kind, ...k, x, z, a: R() * 6.28, spd: 0, vx: 0, vz: 0, max: k.hp * tough, hp: k.hp * tough, load: 1.5 + R() * 2, mesh, name: pick(SHIPNAMES[k.civil ? 'hauler' : fac] || SHIPNAMES.hauler), state: 'roam', wx: x, wz: z, wt: 0, seenT: 0, look: R(), ...o };
+  const k = KIND[kind], fac = o.fac || k.fac, tough = o.mine ? 1 : kind === 'snuffer' ? 1 + .1 * ageOf('office') : k.civil ? 1 : 1 + .22 * ageOf(fac) + .06 * S.lit.length + { home: 0, tangle: .08, glass: .12, hush: .08, reach: .25 }[waterAt(x, z)], hard = o.mine || k.civil ? DIFF[1] : D(), mesh = shipModel(kind, 0, !!o.mine); scene.add(mesh);
+  const s = { kind, ...k, x, z, a: R() * 6.28, spd: 0, vx: 0, vz: 0, v: k.v * hard.v, turn: k.turn * hard.v, reload: k.reload * hard.load, dmg: k.dmg * (hard.more ? 1 + .13 * ageOf(fac) + .05 * S.lit.length : 1), shots: k.shots + (k.shots && kind !== 'snuffer' ? hard.more : 0), max: k.hp * tough * hard.hp, hp: k.hp * tough * hard.hp, load: 1.5 + R() * 2, mesh, name: pick(SHIPNAMES[k.civil ? 'hauler' : fac] || SHIPNAMES.hauler), state: 'roam', wx: x, wz: z, wt: 0, seenT: 0, look: R(), ...o };
   if (kind === 'snuffer') s.name = 'The Snuffer'; if (o.mul) { s.max *= o.mul; s.hp = s.max; } G.ships.push(s); return s;
 }
 const removeShip = s => { const i = G.ships.indexOf(s); if (i < 0) return; if (s.conv && S.conv.includes(s.conv)) Object.assign(s.conv, { live: 0, x: s.x, z: s.z }); scene.remove(s.mesh); s.mesh.traverse(o => { if (o.geometry && o.geometry !== shadowG && !o.isSprite) o.geometry.dispose(); }); G.ships.splice(i, 1); };
@@ -98,17 +98,18 @@ function direct(dt) {
     const q = openSpot(135, 215); if (q && !nearPort(q[0], q[1], 125)) {
       let b = 0, bd = 1e9; PORTS.forEach((p, i) => { const d = Math.hypot(p.x - q[0], p.z - q[1]); if (d < bd) { bd = d; b = i; } }); const lit = litAt(...q);
       const wt = waterAt(q[0], q[1]); let f = wt !== 'home' && R() < .6 ? WATER[wt].fac : bd < 230 && R() < .5 ? S.flag[b] : (z => z < (lit ? .1 : .34) ? 'office' : z < .6 ? 'loose' : z < .74 ? 'league' : z < .87 ? 'guild' : 'tide')(R()); const bad = hates(f);
-      if (bad ? foes < 1 + Math.min(3, S.lit.length) + Math.ceil(mates * .7) : calm < 2) {
-        const age = ageOf(f), n = Math.min(1 + (S.lit.length && R() < .22 + age * .2 ? 1 : 0) + (age > 2 && R() < .5 ? 1 : 0), 3); for (let i = 0; i < n; i++) { let k = pick(FAC[f].kinds); if (k === 'barge' && (S.lit.length < 2 && !age || wt === 'tangle')) k = 'cutter'; const s = spawn(k, q[0] + i * 11, q[1] + i * 7, { fac: f }); s.pack = q; }
+      if (bad ? foes < 1 + (S.lit.length > 1 ? D().foes : 0) + Math.min(3, S.lit.length) + Math.ceil(mates * .7) : calm < 2) {
+        const age = ageOf(f), n = Math.min(1 + (S.lit.length && R() < .22 + age * .2 + D().foes * .25 ? 1 : 0) + (age > 2 && R() < .5 ? 1 : 0), 3); for (let i = 0; i < n; i++) { let k = pick(FAC[f].kinds); if (k === 'barge' && (S.lit.length < 2 && !age || wt === 'tangle')) k = 'cutter'; const s = spawn(k, q[0] + i * 11, q[1] + i * 7, { fac: f }); s.pack = q; }
       }
     }
   }
   S.jobs.forEach(j => { if (j.type === 'hunt' && !G.ships.some(s => s.job === j) && Math.hypot(j.x - P.x, j.z - P.z) < 210) { const s = spawn(FAC[j.foe || 'loose'].kinds[0], j.x, j.z, { tag: 'hunt', job: j, mul: 1.7 }); s.name = ROGUES[j.who]; s.mesh.scale.setScalar(1.2); } });
   if (!S.stair && S.lit.includes(0) && Math.hypot(P.x - LIGHTS[1].x, P.z - LIGHTS[1].z) < 200 && !G.ships.some(s => s.tag === 'stair')) { [['cutter', 66, 30], ['cutter', -62, 34], ['barge', 4, 74]].forEach(q => spawn(q[0], LIGHTS[1].x + q[1], LIGHTS[1].z + q[2], { tag: 'stair' })); toast('Three Office ships are guarding the Weeping Stair', 3800); }
+  if (D().more && !G.boss) for (const i of [2, 3]) if (S.stair && !S.lit.includes(i) && !(S.day < S.tips['watch' + i]) && Math.hypot(P.x - LIGHTS[i].x, P.z - LIGHTS[i].z) < 190) { let n = 0; for (const k of ['cutter', 'barge', 'cutter']) for (let t = 0; t < 12; t++) { const a = R() * 6.28, x = LIGHTS[i].x + Math.sin(a) * 68, z = LIGHTS[i].z + Math.cos(a) * 68; if (sdf(x, z) > 14 && Math.hypot(x - P.x, z - P.z) > 70) { spawn(k, x, z, { tag: 'patrol' }); n++; break; } } if (n) { S.tips['watch' + i] = S.day + 4; toast(`The Office has put a watch on ${LIGHTS[i].name}`, 3800); } }
   if (S.bail && !G.raid && !G.boss && !nearPort(P.x, P.z, 140)) { const q = openSpot(120, 160); if (q) { S.bail = 0; spawn('barge', q[0], q[1], { tag: 'bail', name: 'The Bailiff', seenT: 20 }); spawn('cutter', q[0] + 14, q[1], { tag: 'bail', seenT: 20 }); toast('The Bailiff has found you. It is about the debt.', 4500); } }
 }
 // by: 'me', 'mate', or the ship that fired
-function fire(from, tx, tz, dmg, by, T, r) { const me = by === 'me' || by === 'mate'; if (!me) T *= D().T; G.shots.push({ x0: from.x, z0: from.z, tx, tz, t: 0, T, dmg, by, me, r: r || (me ? 5 : 5.4) }); if (G.shots.length > 90) G.shots.shift(); Snd.play('gun', by === 'me' ? .8 : clamp(1 - Math.hypot(from.x - P.x, from.z - P.z) / 160, .1, .5)); burst(from.x + (tx - from.x) * .04, 4, from.z + (tz - from.z) * .04, 6, [0xfff1d6, 0xdcc3d8], 5, 7, 1); }
+function fire(from, tx, tz, dmg, by, T, r) { const me = by === 'me' || by === 'mate'; if (!me) T *= D().T; G.shots.push({ x0: from.x, z0: from.z, tx, tz, t: 0, T, dmg, by, me, r: r || (me ? 5 : D().r || 5.4) }); if (G.shots.length > 90) G.shots.shift(); Snd.play('gun', by === 'me' ? .8 : clamp(1 - Math.hypot(from.x - P.x, from.z - P.z) / 160, .1, .5)); burst(from.x + (tx - from.x) * .04, 4, from.z + (tz - from.z) * .04, 6, [0xfff1d6, 0xdcc3d8], 5, 7, 1); }
 const RANGE = 78;
 function aimed() {
   let b = null, bs = 1e9; for (const s of G.ships) { if (s.mine || !up(s)) continue; const d = Math.hypot(s.x - P.x, s.z - P.z); if (d > RANGE + 14) continue; const w = d + (foe(s) || s.angry ? 0 : 500); if (w < bs) { bs = w; b = s; } }
@@ -125,9 +126,9 @@ function surge() { if (paused()) return; if (G.foot) return footShout(); if (G.s
 function lampToggle() { if (paused()) return; if (G.foot) return footLamp(); if (G.snuffT > 0) return; S.bright = S.bright ? 0 : 1; Snd.play('lamp'); toast(S.bright ? 'Lamp bright. Eels keep off, patrols see you.' : 'Lamp shaded. Patrols miss you, eels don’t.'); }
 function hurt(n) { if (G.dead) return; S.hull -= n * D().dmg; G.shake = .7; Snd.play('hit'); burst(P.x, 3, P.z, 9, [0xe0a870, 0xb8433a, 0xffe28a], 11, 12); if (S.hull <= 0) { S.hull = 0; G.dead = 2.6; Snd.play('sink'); burst(P.x, 3, P.z, 40, [0xe0a870, 0xb8433a, 0xfff1d6], 18, 18, 1.2); } }
 function wreck() {
-  const lost = Math.floor(S.coin * (S.diff ? .25 : .12)), p = PORTS[S.last]; S.coin -= lost; if (S.diff) S.cargo = S.cargo.map(n => Math.floor(n / 2)); S.hull = Math.ceil(hullMax() * .6); S.oil = Math.max(S.oil, 8); S.st.lost++;
+  const lost = Math.floor(S.coin * D().sink), p = PORTS[S.last], whip = S.coin - lost < 80; S.coin = Math.max(80, S.coin - lost); if (S.diff) S.cargo = S.cargo.map(n => Math.floor(n / 2)); S.hull = Math.ceil(hullMax() * .75); S.oil = Math.max(S.oil, 8); S.st.lost++;
   if (G.raid) endRaid(G.raid.i, false); clearSea(); S.hold.forEach(h => { if (h.clear) h.clear = 0; }); S.x = P.x = p.dx; S.z = P.z = p.dz; P.a = p.dock; P.v = 0; musterFleet(); save(1);
-  say('Fished out', p.name, p.face, `The harbour folk hauled you and what was left of the Magpie’s Debt out of the water. You lost ${lost} coin${S.diff ? ' and half your cargo' : ', and they saved the cargo'}.\n\nShe floats. She is embarrassed, but she floats.`, [{ t: 'Back to work' }]);
+  say('Fished out', p.name, p.face, `The harbour folk hauled you and what was left of the Magpie’s Debt out of the water. ${whip ? 'The Office got to your strongbox first, so they passed a hat round and found you 80 coin. It cost you what you had' : `You lost ${lost} coin`}${S.diff ? ' and half your cargo' : ', and they saved the cargo'}.\n\nShe floats. She is embarrassed, but she floats.`, [{ t: 'Back to work' }]);
 }
 const ours = by => by === 'me' || by === 'mate';
 function hitShip(s, dmg, by) {
@@ -161,7 +162,7 @@ function board(s) {
 
 // ---- ships’ minds ----
 function gunnery(s, T, dt, mul = 1) {
-  const dx = T.x - s.x, dz = T.z - s.z, d = Math.hypot(dx, dz) || 1; if ((s.load -= dt) >= 0 || d >= 80) return; s.load = s.reload * (.85 + R() * .4) * mul; const by = s.mine ? 'mate' : s, npc = T !== P, tm = s.mine ? clamp(d / 62, .5, 1.3) : npc && !T.mine ? .9 + d / 160 : 1.25 + d / 130, ld = s.mine ? .9 : npc ? .75 + R() * .4 : .55 + R() * .5, ax = T.x + (T.vx || 0) * tm * ld, az = T.z + (T.vz || 0) * tm * ld;
+  const dx = T.x - s.x, dz = T.z - s.z, d = Math.hypot(dx, dz) || 1; if ((s.load -= dt) >= 0 || d >= 80) return; s.load = s.reload * (.85 + R() * .4) * mul; const by = s.mine ? 'mate' : s, npc = T !== P, tm = s.mine ? clamp(d / 62, .5, 1.3) : npc && !T.mine ? .9 + d / 160 : 1.25 + d / 130, ld = s.mine ? .9 : (npc ? .75 + R() * .4 : .55 + D().lead + R() * (.5 - D().lead * .5)) * (D().more ? D().T : 1), ax = T.x + (T.vx || 0) * tm * ld, az = T.z + (T.vz || 0) * tm * ld;
   const w = T === P ? 1 : .8; for (let i = 0; i < s.shots; i++) { const o = i - (s.shots - 1) / 2; fire(s, ax + dz / d * o * 10 + (R() - .5) * 5, az - dx / d * o * 10 + (R() - .5) * 5, s.dmg * w * (s.ref && HABITS[s.ref.habit].id === 'sharp' ? 1.25 : 1), by, tm + i * .14); }
 }
 const orbit = (s, T, keep) => { const dx = T.x - s.x, dz = T.z - s.z, d = Math.hypot(dx, dz), side = s.side || (s.side = R() < .5 ? 1 : -1), to = Math.atan2(dx, dz); return d > keep * 1.35 ? to + side * .18 : d < keep * .7 ? to + Math.PI * .8 * side : to + side * 1.45; };
@@ -179,7 +180,7 @@ function think(s, dt) {
     if (d > 185) { const q = openSpot(70, 100); if (q) { s.x = q[0]; s.z = q[1]; } } need = 7; reach = 16;
     if (!G.fightT && s.ref) { s.hp = Math.min(s.max, s.hp + dt * (S.fleet.some(f => HABITS[f.habit].id === 'kind') ? .8 : .3)); s.ref.hp = s.hp; }
   } else {
-    const hostile = foe(s), dark = !S.bright && !litAt(P.x, P.z), sight = s.kind === 'snuffer' ? 400 : s.tag === 'raid' ? 48 : dark ? Math.min(58, 40 + S.learn.dark * .9) : 95;
+    const hostile = foe(s), dark = !S.bright && !litAt(P.x, P.z), sight = s.kind === 'snuffer' ? 400 : s.tag === 'raid' ? 48 : dark ? Math.min(58, 40 + S.learn.dark * .9) : 95 * D().sight;
     if (hostile && d < sight && !(nearPort(P.x, P.z, 74) && !s.tag)) s.seenT = Math.max(s.seenT, 5); s.seenT -= dt;
     if ((s.look -= dt) < 0 || s.tgt && !up(s.tgt)) { s.look = .7 + R() * .4; let b = null, bd = hostile && s.seenT > 0 ? d * .9 : 85; for (const o of G.ships) if (o !== s && up(o) && enemies(s, o)) { const q = Math.hypot(o.x - s.x, o.z - s.z); if (q < bd) { bd = q; b = o; } } s.tgt = b; }
     const T = s.tgt && s.tgt !== P ? s.tgt : hostile && s.seenT > 0 && !G.dead ? P : null;
@@ -192,7 +193,7 @@ function think(s, dt) {
       want = orbit(s, T, s.kind === 'snuffer' ? 52 : s.kind === 'raider' || s.kind === 'skiff' ? 24 : 40); sp = s.v * (1 + .04 * ageOf(s.fac));
       if (s.kind !== 'snuffer') gunnery(s, T, dt);
       else if ((s.load -= dt) < 0 && d < 80) {
-        s.load = s.reload * (.85 + R() * .4); const T1 = 1.25 + d / 130, ld = .55 + R() * .5, ax = P.x + P.vx * T1 * ld, az = P.z + P.vz * T1 * ld; s.turnN = (s.turnN || 0) + 1; const m = s.turnN % 3;
+        s.load = s.reload * (.85 + R() * .4); const T1 = 1.25 + d / 130, ld = (.55 + D().lead + R() * (.5 - D().lead * .5)) * (D().more ? D().T : 1), ax = P.x + P.vx * T1 * ld, az = P.z + P.vz * T1 * ld; s.turnN = (s.turnN || 0) + 1; const m = s.turnN % 3;
         if (m === 0) for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + R() * .3; fire(s, P.x + Math.sin(a) * 15, P.z + Math.cos(a) * 15, s.dmg, s, 1.9); }
         else if (m === 1) for (let i = -2; i <= 2; i++) fire(s, ax + dz / d * i * 9, az - dx / d * i * 9, s.dmg, s, T1 + Math.abs(i) * .12);
         else { G.snuffT = 5; Snd.play('lamp'); toast('The bell comes down. Your lamp goes out!'); fire(s, ax, az, s.dmg, s, T1); }
@@ -217,7 +218,7 @@ function poseShip(s, dt, t) {
 // ---- eels ----
 function stepEels(dt, t) {
   const hush = waterNow() === 'hush', mo = mooringAt(), kind = std('tide') >= 15 || mo !== undefined && Math.hypot(P.x - HOLDS[mo].x, P.z - HOLDS[mo].z) < 130, murk = !litAt(P.x, P.z) && !kind, thorn = Math.hypot(P.x - LIGHTS[3].x, P.z - LIGHTS[3].z) < 190 && !S.lit.includes(3), lampOn = S.bright && S.oil > 0 && !G.snuffT, dark = hush ? lampOn : !lampOn;
-  if ((G.eelT -= dt) < 0) { G.eelT = thorn ? 5 : 7; if (murk && S.met && !G.boss && G.eels.length < (thorn ? 5 : 2 + S.lit.length * .5) && (dark || thorn)) { const q = openSpot(60, 85); if (q) G.eels.push({ x: q[0], z: q[1], a: 0, hp: 16, eel: 1, cd: 1, vx: 0, vz: 0, tr: [], name: 'Murk eel', max: 16, hit: 4.5, life: 0 }); } }
+  if ((G.eelT -= dt) < 0) { G.eelT = (thorn ? 5 : 7) / D().eels; if (murk && S.met && !G.boss && G.eels.length < (thorn ? 5 : 2 + S.lit.length * .5) * D().eels && (dark || thorn)) { const q = openSpot(60, 85); if (q) G.eels.push({ x: q[0], z: q[1], a: 0, hp: 16, eel: 1, cd: 1, vx: 0, vz: 0, tr: [], name: 'Murk eel', max: 16, hit: 4.5, life: 0 }); } }
   let n = 0; for (let i = G.eels.length - 1; i >= 0; i--) {
     const e = G.eels[i], dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz); e.life += dt; e.cd -= dt; const shy = !murk || (!dark && !thorn) || e.cd > .6 && d < 26, to = Math.atan2(dx, dz); const w = shy ? to + 2.7 : to + Math.sin(t * 3 + i) * .5; e.a += clamp(angDiff(e.a, w), -3.4 * dt, 3.4 * dt); const v = shy ? 18 : 24; e.vx = Math.sin(e.a) * v; e.vz = Math.cos(e.a) * v; e.x += e.vx * dt; e.z += e.vz * dt; shoreFix(e, 3);
     if (d < 6 && e.cd <= 0 && !shy) { e.cd = 3.2; hurt(6); Snd.play('eel'); } if (e.hp <= 0 || d > 130) { if (e.hp <= 0) { burst(e.x, 1, e.z, 12, [0xff6f91, 0x9c3d6a], 9, 10); S.st.sunk++; moved({ tide: -1 }); } G.eels.splice(i, 1); continue; }

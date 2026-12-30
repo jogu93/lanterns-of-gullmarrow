@@ -11,11 +11,11 @@ const WARS = ['office loose', 'office tide', 'guild tide', 'league loose', 'guil
 const atWar = (a, b) => a !== b && (WARS.includes(a + ' ' + b) || WARS.includes(b + ' ' + a));
 const AGES = [{ n: 'Lamps out', day: 0, cost: 0 }, { n: 'Colours up', day: 12, cost: 260 }, { n: 'Lines drawn', day: 30, cost: 650 }, { n: 'All hands', day: 55, cost: 1250 }];
 const DIFF = [
-  { n: 'Fair wind', s: 'Slower shots, half the oil, no cargo lost when you sink', T: 1.25, oil: .5, dmg: .7, grow: .7, debt: 10 },
-  { n: 'Salt', s: 'The way it is meant to be played', T: 1, oil: 1, dmg: 1, grow: 1, debt: 10 },
-  { n: 'Black water', s: 'Harder hits, faster enemies, a hungrier debt', T: .88, oil: 1.2, dmg: 1.25, grow: 1.4, debt: 20 }
+  { n: 'Fair wind', s: 'Slower shots, half the oil, no cargo lost when you sink', T: 1.25, oil: .5, dmg: .7, grow: .7, debt: 10, hp: 1, v: 1, load: 1, lead: 0, foes: 0, sight: 1, sink: .12, cost: 1, sell: 1, eels: 1, more: 0 },
+  { n: 'Salt', s: 'The way it is meant to be played', T: 1, oil: 1, dmg: 1, grow: 1, debt: 10, hp: 1, v: 1, load: 1, lead: 0, foes: 0, sight: 1, sink: .25, cost: 1, sell: 1, eels: 1, more: 0 },
+  { n: 'Black water', s: 'Tough, fast ships in bigger packs that aim where you are going. Thin profits, dear repairs, and a third of your coin gone when you sink', T: .64, oil: 1.3, dmg: 1.35, grow: 1.7, debt: 30, hp: 2, v: 1.14, load: .72, lead: .33, foes: 1, sight: 1.3, sink: .35, cost: 1.2, sell: .93, eels: 1.6, more: 1, r: 6.6 }
 ];
-const D = () => DIFF[S.diff] || DIFF[1];
+const D = () => DIFF[S.diff] || DIFF[1], upCost = l => Math.round(UPCOST[l] * D().cost / 10) * 10;
 
 const std = f => S.std[f], tierOf = v => v <= -50 ? 'Marked' : v < -14 ? 'Unwelcome' : v < 15 ? 'Nobody' : v < 50 ? 'Useful' : 'One of ours';
 // apply standing changes and return a sentence describing them
@@ -32,7 +32,7 @@ function freshRealm() {
 const factor = n => 1.72 * Math.exp(-n / 23);
 const price = (i, k) => GOODS[k].base * factor(S.stock[i][k]);
 const deal = i => { const v = std(S.flag[i]); return v < -14 ? -.15 : v >= 15 ? Math.min(.1, .03 + v * .0014) : 0; };
-const buyPrice = (i, k) => Math.max(2, Math.ceil(price(i, k) * (1.05 - deal(i)))), sellPrice = (i, k) => Math.max(1, Math.min(buyPrice(i, k) - 1, Math.floor(price(i, k) * (.92 + deal(i) * .5))));
+const buyPrice = (i, k) => Math.max(2, Math.ceil(price(i, k) * (1.05 - deal(i)))), sellPrice = (i, k) => Math.max(1, Math.min(buyPrice(i, k) - 1, Math.floor(price(i, k) * (.92 + deal(i) * .5) * D().sell)));
 const level = n => n < 8 ? 'low' : n > 20 ? 'full' : 'fair';
 function trade(i, k, dir) {
   let n = qty, did = 0;

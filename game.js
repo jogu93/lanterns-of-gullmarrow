@@ -38,12 +38,25 @@ function good(d) {
   if (old) { s.std.league = clamp(10 + (d.regard | 0), -100, 100); s.board = {}; s.boardDay = {}; s.seen = {}; if (s.lit.includes(0) && s.lit.includes(1)) { s.told = [0, 1, 2]; s.pim = 2; s.stair = 3; } s.lastDay = Math.floor(s.day); s.grow = true; } return s;
 }
 const packed = () => { S.x = P.x; S.z = P.z; S.a = P.a; S.at = Date.now(); return JSON.stringify(S, (k, v) => typeof v === 'number' && k !== 'at' ? Math.round(v * 100) / 100 : k === 'live' ? 0 : v); };
-function save(big) { if (G.mode !== 'sea' || G.dead) return; const t = packed(); stored = JSON.parse(t); try { localStorage.setItem(KEY, t); canStore = localStorage.getItem(KEY) === t; } catch { canStore = false; } if (big && cloud) { cloudNext = t; pushCloud(); } }
+// A second copy goes to IndexedDB, which can be told to reach the disk at once. A phone may close the app
+// without any warning, and localStorage alone can lose its last few seconds, or more, when that happens.
+const Vault = {
+  db: null, busy: false, next: null, ok: false,
+  open() { return this.db || (this.db = new Promise((yes, no) => { const q = indexedDB.open('gullmarrow', 1); q.onupgradeneeded = () => q.result.createObjectStore('s'); q.onsuccess = () => { const d = q.result; d.onclose = d.onversionchange = () => { this.db = null; }; yes(d); }; q.onerror = q.onblocked = () => no(q.error); }).catch(e => { this.db = null; throw e; })); },
+  async read() { const d = await this.open(); return new Promise((yes, no) => { const q = d.transaction('s').objectStore('s').get(KEY); q.onsuccess = () => yes(q.result); q.onerror = () => no(q.error); }); },
+  async write(t) { this.next = t; if (this.busy) return; this.busy = true; while (this.next) { const v = this.next; this.next = null; try { const d = await this.open(); await new Promise((yes, no) => { const x = d.transaction('s', 'readwrite', { durability: 'strict' }); x.objectStore('s').put(v, KEY); x.oncomplete = yes; x.onerror = x.onabort = () => no(x.error); }); this.ok = true; } catch { this.ok = false; this.db = null; } } this.busy = false; }
+};
+let lastText = '';
+// not while someone is talking, so a choice that is still open is asked again rather than lost
+const keep = big => { if ($('modal').hidden && !talkQ.length) save(big); };
+function save(big) { if (G.mode !== 'sea' || G.dead) return; const t = packed(); stored = JSON.parse(t); const bare = t.replace(/"at":\d+/, ''); if (bare === lastText && !big && Vault.ok) return; lastText = bare; Vault.write(t); try { localStorage.setItem(KEY, t); canStore = localStorage.getItem(KEY) === t; } catch { canStore = false; } if (big && cloud) { cloudNext = t; pushCloud(); } }
 async function pushCloud() { if (cloudBusy || !cloudNext) return; cloudBusy = true; const d = cloudNext; cloudNext = null; try { await cloud.set({ json: d }); } catch { } cloudBusy = false; if (cloudNext) pushCloud(); }
 const makeCode = () => 'GULL1.' + btoa(unescape(encodeURIComponent(packed())));
 function readCode(t) { try { const m = String(t).replace(/\s+/g, '').match(/GULL1\.([A-Za-z0-9+/=]+)/); return m ? good(JSON.parse(decodeURIComponent(escape(atob(m[1]))))) : null; } catch { return null; } }
 let stored = null; try { stored = good(JSON.parse(localStorage.getItem(KEY))); } catch { canStore = false; } try { localStorage.setItem('gullmarrow-test', '1'); canStore = localStorage.getItem('gullmarrow-test') === '1'; } catch { canStore = false; }
-const showCont = () => { $('bcont').hidden = !stored; $('bnew').textContent = stored ? 'New voyage' : 'Set sail'; $('nosave').hidden = canStore; };
+const showCont = () => { $('bcont').hidden = !stored; $('bnew').textContent = stored ? 'New voyage' : 'Set sail'; $('nosave').hidden = canStore; const alone = navigator.standalone || matchMedia('(display-mode: standalone)').matches, w = $('when'); w.hidden = !(stored || alone && iOS()); w.textContent = stored ? `Your voyage: day ${Math.floor(stored.day) + 1}, ${stored.coin} coin, ${stored.lit.length} of 5 lights. Saved ${ago(stored.at)}.` : 'This icon keeps its own voyage, separate from Safari. To bring one over, copy a save code from the Menu there.'; };
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return !t ? 'earlier' : m < 1 ? 'just now' : m < 60 ? `${m} minute${m > 1 ? 's' : ''} ago` : m < 1440 ? `${Math.round(m / 60)} hour${m < 90 ? '' : 's'} ago` : `${Math.round(m / 1440)} day${m < 2160 ? '' : 's'} ago`; };
+Vault.read().then(t => { const d = t && good(JSON.parse(t)); if (d && G.mode === 'title' && (!stored || d.at > stored.at)) { stored = d; showCont(); } }).catch(() => { });
 (async () => { try { const c = window.claude; if (!c || !c.use) return; const [db, user] = await Promise.all([c.use('db'), c.use('user')]); if (!db || !user) return; const id = await user.id(); if (!id) return; const ref = db.doc(`data/users/${id}/save`), s = await ref.get(); if (s.exists) { const d = good(JSON.parse(s.data().json)); if (d && (!stored || d.at > stored.at)) { stored = d; if (G.mode === 'title') showCont(); } } cloud = ref; } catch { } })();
 
 // ---- ships ----
@@ -316,12 +329,14 @@ function newGame(diff = 1) {
 $('bnew').onclick = () => { Snd.start(); stored ? say('Start again?', '', null, 'Your saved voyage will be lost for good.', [{ t: 'Keep it and continue', f: () => begin(good(stored)) }, { t: 'Start a new voyage', f: askNew }]) : askNew(); };
 $('bcode').onclick = () => { Snd.start(); openLoad(); };
 $('bcont').onclick = () => begin(good(stored));
-document.addEventListener('visibilitychange', () => { if (document.hidden) { save(1); dropStick(); holdFire = false; Snd.el && Snd.el.pause(); Tape.tick(); Snd.ac && Snd.ac.suspend().catch(() => { }); } else if (Snd.started()) Snd.wake(); }); addEventListener('pagehide', () => save());
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keep(1); dropStick(); holdFire = false; Snd.el && Snd.el.pause(); Tape.tick(); Snd.ac && Snd.ac.suspend().catch(() => { }); } else if (Snd.started()) Snd.wake(); }); for (const n of ['pagehide', 'freeze', 'blur']) addEventListener(n, () => keep());
+// Every few seconds by the clock, wherever you are: at sea, in a fight, in a harbour or ashore. And straight after any tap in a harbour or menu.
+setInterval(keep, 3000); addEventListener('click', () => { if (inSheet() || G.foot) setTimeout(keep, 0); });
 for (const n of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(n, () => { if (Snd.started()) Snd.wake(); }, true);
 try { for (const k of ['music', 'fx']) if (localStorage.getItem('gullmarrow-' + k) === '0') Snd[k] = false; } catch { }
 
 // ---- frame ----
-const litR = LIGHTS.map(() => 0); let camX = 0, camZ = 0, camD = 0, saveT = 0, hudT = 0, crewT = 0;
+const litR = LIGHTS.map(() => 0); let camX = 0, camZ = 0, camD = 0, hudT = 0, crewT = 0;
 function steer() { let ix = stick.dx, iz = stick.dy; const K = (...a) => a.some(k => keys[k]) ? 1 : 0; ix += K('d', 'arrowright') - K('a', 'arrowleft'); iz += K('s', 'arrowdown') - K('w', 'arrowup'); return [ix, iz, Math.min(1, Math.hypot(ix, iz))]; }
 function sail(dt, t) {
   const [ix, iz, m] = steer(), vmax = (19 + S.up.sail * 2.6) * (S.fed > S.day ? 1.08 : 1); let turn = 0;
@@ -337,7 +352,6 @@ function sail(dt, t) {
   if (murk && !S.toldLamp) { S.toldLamp = 1; toast('In the Murk your lamp burns oil. Tap Lamp to shade it.', 5000); } if (G.flow && !S.toldRoad && S.met) { S.toldRoad = 1; toast('A tide road. The streaks carry you their way.', 4500); }
   S.day += dt / 75; stepRealm(dt); stepRaid(dt); if (!G.fightT && !G.boss) { const w = owned().find(i => S.hold[i].raid && !S.hold[i].raid.told); if (w !== undefined) { S.hold[w].raid.told = 1; warnRaid(w); } } if (has('bask') && !G.fightT) S.hull = Math.min(hullMax(), S.hull + dt * .9); G.fightT = Math.max(0, G.fightT - dt);
   if (S.course && Math.hypot(P.x - S.course.x, P.z - S.course.z) < 45) S.course = null;
-  if ((saveT += dt) > 8 && !G.fightT) { saveT = 0; save(); }
 }
 function stepShots(dt, t) {
   let n = 0, m = 0; for (let i = G.shots.length - 1; i >= 0; i--) {

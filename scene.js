@@ -257,7 +257,7 @@ addEventListener('resize', resize); resize();
 // ---- flags, island buildings and people on foot ----
 const flagG = new T3.PlaneGeometry(4.6, 2.6, 4, 1).translate(2.3, 0, 0);
 function setFlag(s, hex) { if (!s.fl) { s.fl = new T3.Mesh(flagG, new T3.MeshBasicMaterial({ side: T3.DoubleSide })); s.fl.position.set(...s.pole); s.g.add(s.fl); } s.fl.material.color.set(hex); s.fl.visible = !!hex; }
-function drawFlags() { ISLES.forEach(s => { if (!s.pole) return; if (s.kind === 'port') setFlag(s, FAC[S.flag[s.i]].hex); if (s.kind === 'hold') setFlag(s, S.hold[s.i].own ? '#ffe28a' : FAC[HOLDS[s.i].claim].hex); }); }
+function drawFlags() { ISLES.forEach(s => { if (!s.pole) return; if (s.kind === 'port') setFlag(s, FAC[S.flag[s.i]].hex); if (s.kind === 'hold') setFlag(s, FAC[ownerOf(s.i)].hex); }); }
 const BLOOK = {
   slipway: k => { k.add(box(4, .5, 6), 0xb97a50, 0, .8, 0, .15).add(box(.4, 3.5, 5), 0x7a3b2e, -1.8, 2, 0).add(box(.4, 3.5, 5), 0x7a3b2e, 1.8, 2, 0).add(box(1.6, 1.2, 4), 0xb8433a, 0, 1.7, 0); },
   store: k => { k.add(box(4.6, 3.4, 3.8), 0xe0a870, 0, 1.7, 0).add(roofG(5.4, 2.2, 5), 0x4d2459, 0, 3.4, 0).add(box(1.4, 2, .3), 0x7a3b2e, 0, 1, 2); },

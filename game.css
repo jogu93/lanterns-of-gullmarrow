@@ -123,5 +123,6 @@ claude-share{--claude-color:#2b1236}
 @media(max-height:480px){#act{bottom:20px}#target{top:12px}#toast{top:auto;bottom:84px}#goal{max-width:42vw}#sheet:not(.chart){height:94%}#titlecard h1{font-size:64px}#titlecard{padding-block:16px}#titlecard p{margin-bottom:10px;font-size:16px;max-width:60ch}
  #sheet header{padding-block:8px 4px}#sheet header svg{width:52px;height:52px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.tal{height:12px;border-radius:6px;background:var(--plum);position:relative;margin:6px 0 4px;overflow:hidden}.tal i{position:absolute;left:0;top:0;bottom:0}.tal u{position:absolute;top:0;bottom:0;width:2px;background:var(--cream)}
 
 #titlecard #ready{margin:14px 0 0;font-size:16px;padding:8px 14px}

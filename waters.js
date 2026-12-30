@@ -132,4 +132,4 @@ function confront() {
 }
 // sail straight to an island you hold, once every ten days
 const hopReady = () => S.day >= S.hop && !G.fightT && !G.boss && !G.raid;
-function hopTo(i) { const h = HOLDS[i]; S.hop = S.day + 10; S.day += .7; [...G.ships].forEach(removeShip); G.shots = []; G.eels = []; P.x = h.dx + dirX(h.dock) * 10; P.z = h.dz + dirZ(h.dock) * 10; P.a = h.dock + Math.PI; P.v = 0; camD = 0; musterFleet(); Snd.play('surge'); toast(`The crew know the way blindfold. ${h.name}, most of a day later.`, 3500); save(1); }
+function hopTo(i) { const h = spot(i); S.hop = S.day + (S.war ? 6 : 10); S.day += .7; G.ships.filter(s => s.mine !== 3).forEach(removeShip); G.ships.forEach(s => { s.x = h.dx + dirX(h.dock) * 40; s.z = h.dz + dirZ(h.dock) * 40; }); G.shots = []; G.eels = []; P.x = h.dx + dirX(h.dock) * 10; P.z = h.dz + dirZ(h.dock) * 10; P.a = h.dock + Math.PI; P.v = 0; camD = 0; musterFleet(); Snd.play('surge'); toast(`The crew know the way blindfold. ${h.name}, most of a day later.`, 3500); save(1); }

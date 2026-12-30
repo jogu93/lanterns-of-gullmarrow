@@ -8,7 +8,7 @@ const FAC = {
   tide: { name: 'Undertide', lead: 'Sill Varrow', hex: '#b98cff', kinds: ['skiff'], start: -5, want: 'The Murk left alone. They live in it' }
 };
 const WARS = ['office loose', 'office tide', 'guild tide', 'league loose', 'guild loose'];
-const atWar = (a, b) => a !== b && (WARS.includes(a + ' ' + b) || WARS.includes(b + ' ' + a));
+const atWar = (a, b) => a !== b && (a === 'you' || b === 'you' ? hates(a === 'you' ? b : a) : a === 'free' || b === 'free' || !(signed(a) && signed(b)) && (WARS.includes(a + ' ' + b) || WARS.includes(b + ' ' + a)));
 const AGES = [{ n: 'Lamps out', day: 0, cost: 0 }, { n: 'Colours up', day: 12, cost: 260 }, { n: 'Lines drawn', day: 30, cost: 650 }, { n: 'All hands', day: 55, cost: 1250 }];
 const DIFF = [
   { n: 'Fair wind', s: 'Slower shots, half the oil, no cargo lost when you sink', T: 1.25, oil: .5, dmg: .7, grow: .7, debt: 10, hp: 1, v: 1, load: 1, lead: 0, foes: 0, sight: 1, sink: .12, cost: 1, sell: 1, eels: 1, more: 0 },
@@ -19,14 +19,14 @@ const D = () => DIFF[S.diff] || DIFF[1], upCost = l => Math.round(UPCOST[l] * D(
 
 const std = f => S.std[f], tierOf = v => v <= -50 ? 'Marked' : v < -14 ? 'Unwelcome' : v < 15 ? 'Nobody' : v < 50 ? 'Useful' : 'One of ours';
 // apply standing changes and return a sentence describing them
-function moved(o) { const out = []; for (const f in o) { const a = S.std[f], b = clamp(a + o[f], -100, 100); S.std[f] = b; if (b !== a) out.push(`${FAC[f].name} ${b > a ? '+' : '−'}${Math.abs(Math.round(b - a))}`); } return out.join(', '); }
+function moved(o) { const out = []; for (const f in o) { if (f === 'you') continue; const a = S.std[f], b = clamp(a + o[f], -100, 100); S.std[f] = b; if (b !== a) out.push(`${FAC[f].name} ${b > a ? '+' : '−'}${Math.abs(Math.round(b - a))}`); } return out.join(', '); }
 const hates = f => std(f) < -14;
-const news = t => { S.news.unshift({ d: Math.floor(S.day) + 1, t }); if (S.news.length > 14) S.news.pop(); };
+const news = t => { S.news.unshift({ d: Math.floor(S.day) + 1, t }); if (S.news.length > 22) S.news.pop(); };
 const ageOf = f => (S.fac[f] || {}).age || 0;
 
 function freshRealm() {
   const stock = PORTS.map((p, i) => GOODS.map((g, k) => p.makes.includes(g.id) ? 27 : p.wants.includes(g.id) ? 5 : 11));
-  return { std: Object.fromEntries(FACS.map(f => [f, FAC[f].start])), fac: Object.fromEntries(FACS.map(f => [f, { coin: 150, age: 0, rob: 0 }])), flag: PORTS.map(p => p.flag), stock, conv: [], news: [], tick: 0, learn: { dark: 0 } };
+  return { std: { ...Object.fromEntries(FACS.map(f => [f, FAC[f].start])), you: 100, free: 0 }, fac: Object.fromEntries([...FACS, 'you', 'free'].map(f => [f, { coin: 150, age: 0, rob: 0 }])), flag: PORTS.map(p => p.flag), stock, war: null, fort: freshFort(), held: HOLDS.map(h => h.claim), accord: [], mood: 70, docked: 0, sub: { pay: 0, barge: 0 }, conv: [], news: [], tick: 0, learn: { dark: 0 } };
 }
 // ---- prices come from what is in the storehouse ----
 const factor = n => 1.72 * Math.exp(-n / 23);
@@ -38,7 +38,7 @@ function trade(i, k, dir) {
   let n = qty, did = 0;
   while (n--) {
     if (dir > 0) { const c = buyPrice(i, k); if (S.coin < c || holdUsed() >= holdMax() || S.stock[i][k] < 1) break; S.coin -= c; S.cargo[k]++; S.stock[i][k]--; }
-    else { if (!S.cargo[k]) break; const c = sellPrice(i, k); S.coin += c; S.cargo[k]--; S.st.earned += c; S.stock[i][k]++; }
+    else { if (!S.cargo[k]) break; const c = sellPrice(i, k); if (PORTS[i].wants.includes(GOODS[k].id)) likes(i, 1.5); S.coin += c; S.cargo[k]--; S.st.earned += c; S.stock[i][k]++; }
     did++;
   }
   if (did) { S.st.trades++; Snd.play(dir > 0 ? 'buy' : 'coin'); } else Snd.play('no'); note(i);
@@ -80,25 +80,25 @@ function dayTick(day) {
   for (const f of FACS) {
     const F = S.fac[f], n = S.flag.filter(q => q === f).length; F.coin = F.coin * (F.coin > 0 ? .965 : 1) + n * 7 + (f === 'office' ? 7 : 0) - 14 - F.age * 9 - (n > 4 ? (n - 4) * 12 : 0);
     const nx = AGES[F.age + 1]; if (S.grow && !quiet && nx && day * D().grow >= nx.day && F.coin >= nx.cost) { F.coin -= nx.cost; F.age++; news(`Money has reached the ${FAC[f].name} fleet. Its ships are ${['', 'sailing in pairs', 'armoured now', 'out in full strength'][F.age]}.`); toast(`${FAC[f].name}: stronger ships are out`, 4200); }
-    if (F.coin < -60) { F.coin = 160; if (F.age) { F.age--; news(`${FAC[f].name} crews have gone unpaid, and the best ships are laid up.`); } else if (n > 1) { const t = FACS.filter(q => q !== f).sort((a, b) => S.fac[b].coin - S.fac[a].coin)[0]; flip([...S.flag.keys()].filter(i => S.flag[i] === f && i).pop(), t); } }
+    if (F.coin < -60) { F.coin = 160; if (F.age) { F.age--; news(`${FAC[f].name} crews have gone unpaid, and the best ships are laid up.`); } else if (n > 1 && !S.war) { const t = FACS.filter(q => q !== f).sort((a, b) => S.fac[b].coin - S.fac[a].coin)[0]; flip([...S.flag.keys()].filter(i => S.flag[i] === f && i).pop(), t); } }
   }
   // hungry harbours change flags: shortages decide where, money decides who
-  if (day % 6 === 0 && day > 8 && S.grow && !quiet) {
+  if (day % 6 === 0 && day > 8 && S.grow && !quiet && !S.war) {
     const hungry = i => S.stock[i].filter(q => q < 6).length, t = [2, 4, 7, 10, 12].filter(i => hungry(i) >= 3).sort((a, b) => hungry(b) - hungry(a))[0];
     if (t !== undefined && R() < .6) { const c = FACS.filter(f => f !== S.flag[t] && S.flag.filter(q => q === f).length < 5), sum = c.reduce((a, f) => a + Math.max(50, S.fac[f].coin), 0); let z = R() * sum, w = c[0]; for (const f of c) { z -= Math.max(50, S.fac[f].coin); if (z <= 0) { w = f; break; } } S.fac[w].coin -= 200; flip(t, w); }
   }
   if (S.debt > 0) { S.debt += D().debt; if (S.debt > 3600 && day % 12 === 0) S.bail = 1; }
   if (day % 4 === 0) FACS.forEach(f => { if (S.std[f] < FAC[f].start) S.std[f]++; });
-  dayFleet(day); dayHolds(day);
+  dayFleet(day); dayHolds(day); warDay(day); moodDay(day);
 }
 function flip(i, f) { if (i === undefined || i < 1) return; const was = S.flag[i]; S.flag[i] = f; news(`${PORTS[i].name} has taken down the flag of the ${FAC[was].name} and raised that of the ${FAC[f].name}.`); toast(`${PORTS[i].name} now flies ${FAC[f].name} colours`, 4200); drawFlags(); }
 
 // ---- notices, posted by whoever holds the harbour ----
 function makeBoard(i) {
-  const d = Math.floor(S.day / 2); if (S.boardDay[i] === d && S.board[i]) return; S.boardDay[i] = d; const out = [], f = S.flag[i];
+  const d = Math.floor(S.day / 2); if (S.boardDay[i] === d && S.board[i]) return; S.boardDay[i] = d; const out = [], own = S.flag[i], f = FACS.includes(own) ? own : 'league';
   const open = PORTS.map((p, n) => n).filter(n => n !== i && portOpen(n)).sort((a, b) => Math.hypot(PORTS[a].x - PORTS[i].x, PORTS[a].z - PORTS[i].z) - Math.hypot(PORTS[b].x - PORTS[i].x, PORTS[b].z - PORTS[i].z)).slice(0, 7), to = pick(open); const n = 2 + (R() * 4 | 0), dist = Math.hypot(PORTS[i].x - PORTS[to].x, PORTS[i].z - PORTS[to].z);
   out.push({ type: 'haul', fac: f, to, n, what: R() * 5 | 0, pay: Math.round((30 + dist * .13 + n * 9) / 5) * 5 });
-  const foe = FACS.filter(q => atWar(q, f)); if (foe.length) for (let q = 0; q < 60; q++) { const x = clamp(PORTS[i].x + (R() * 2 - 1) * 260, -1120, 1120), z = clamp(PORTS[i].z + (R() * 2 - 1) * 260, -1120, 1120); if (sdf(x, z) > 30 && PORTS.every(p => Math.hypot(p.x - x, p.z - z) > 120)) { out.push({ type: 'hunt', fac: f, foe: pick(foe), who: R() * ROGUES.length | 0, x, z, pay: 120 + S.lit.length * 45 + (R() * 5 | 0) * 10 }); break; } }
+  const foe = own === 'you' ? (l => l.length ? l : ['loose'])(FACS.filter(hates)) : FACS.filter(q => atWar(q, f)); if (foe.length) for (let q = 0; q < 60; q++) { const x = clamp(PORTS[i].x + (R() * 2 - 1) * 260, -1120, 1120), z = clamp(PORTS[i].z + (R() * 2 - 1) * 260, -1120, 1120); if (sdf(x, z) > 30 && PORTS.every(p => Math.hypot(p.x - x, p.z - z) > 120)) { out.push({ type: 'hunt', fac: f, foe: pick(foe), who: R() * ROGUES.length | 0, x, z, pay: 120 + S.lit.length * 45 + (R() * 5 | 0) * 10 }); break; } }
   const low = GOODS.map((g, k) => k).sort((a, b) => S.stock[i][a] - S.stock[i][b])[0]; if (S.stock[i][low] < 7) { const m = 3 + (R() * 3 | 0); out.push({ type: 'supply', fac: f, to: i, k: low, n: m, pay: Math.round(GOODS[low].base * m * 1.9 / 5) * 5 }); }
   S.board[i] = out;
 }
